@@ -31,32 +31,31 @@
     <!-- 对话内容区 -->
     <div class="chat-content">
       <div class="messages-container" ref="messagesContainer">
-        <!-- 欢迎消息 -->
-        <a-empty
+        <!-- 欢迎区：空态时用 Welcome 组件展示 Agent 头像、欢迎语与能力标签 -->
+        <Welcome
           v-if="messages.length === 0"
-          description=""
-          style="margin-top: 100px"
+          variant="borderless"
+          class="chat-welcome"
+          :title="currentAgent?.welcomeMessage || '你好！我是你的 AI 助手，有什么可以帮你的吗？'"
+          :styles="welcomeStyles"
         >
-          <template #image>
+          <template #icon>
             <div class="welcome-avatar">{{ currentAgent?.avatar || '🤖' }}</div>
           </template>
           <template #description>
-            <div class="welcome-message">
-              <h3>{{ currentAgent?.welcomeMessage || '你好！我是你的 AI 助手，有什么可以帮你的吗？' }}</h3>
-              <div class="agent-capabilities" v-if="currentAgent">
-                <a-tag v-if="currentAgent.enableMCP" color="green">
-                  <ThunderboltOutlined /> MCP 工具
-                </a-tag>
-                <a-tag v-if="currentAgent.enableImageUpload" color="orange">
-                  <PaperClipOutlined /> 附件对话
-                </a-tag>
-                <a-tag v-if="currentAgent.knowledgeBaseId" color="purple">
-                  <BookOutlined /> 知识库支持
-                </a-tag>
-              </div>
+            <div class="agent-capabilities" v-if="currentAgent">
+              <a-tag v-if="currentAgent.enableMCP" color="green">
+                <ThunderboltOutlined /> MCP 工具
+              </a-tag>
+              <a-tag v-if="currentAgent.enableImageUpload" color="orange">
+                <PaperClipOutlined /> 附件对话
+              </a-tag>
+              <a-tag v-if="currentAgent.knowledgeBaseId" color="purple">
+                <BookOutlined /> 知识库支持
+              </a-tag>
             </div>
           </template>
-        </a-empty>
+        </Welcome>
 
         <!-- 消息列表 -->
         <div
@@ -64,10 +63,8 @@
           :key="index"
           :class="['message-item', msg.role === 'user' ? 'user' : 'assistant']"
         >
-          <a-avatar :size="48" class="message-avatar">
-            {{ msg.role === 'user' ? '👤' : currentAgent?.avatar || '🤖' }}
-          </a-avatar>
           <div class="message-bubble">
+            <!-- 附件区块：保持在外侧上方，与原有布局一致 -->
             <div class="message-attachments" v-if="msg.attachments && msg.attachments.length">
               <a-image-preview-group>
                 <a-image
@@ -92,105 +89,99 @@
                 <span class="doc-chip-name">{{ att.fileName }}</span>
               </a>
             </div>
-            <div class="message-text" v-if="msg.role === 'user'">{{ msg.content }}</div>
-            <template v-else>
-              <ThinkingBlock :thinking="msg.thinking" :streaming="!!msg.streaming" />
-              <ToolSteps v-if="msg.tools && msg.tools.length" :tools="msg.tools" />
-              <div class="message-text">
-                <span v-if="!msg.content && msg.streaming" class="stream-waiting">
+            <!-- 思考过程：Think 替代 ThinkingBlock，thinking 为空不渲染 -->
+            <Think
+              v-if="msg.thinking"
+              class="msg-think"
+              :loading="!!msg.streaming"
+              :default-expanded="false"
+            >{{ msg.thinking }}</Think>
+            <!-- 工具调用过程：ThoughtChain 替代 ToolSteps -->
+            <ThoughtChain
+              v-if="msg.tools && msg.tools.length"
+              class="msg-tools"
+              :items="toolChainItems(msg)"
+            />
+            <!-- 勿传 :loading/loading-render/content-render——Bubble 内部以解构常量判断 loading 分支
+                 （挂载时冻结），会永久卡在 loading 态；等待态与内容统一改由 #content 插槽分支渲染 -->
+            <Bubble
+              :placement="msg.role === 'user' ? 'end' : 'start'"
+              variant="filled"
+              shape="corner"
+              :content="msg.content"
+              :avatar="msgAvatar(msg)"
+              :styles="msg.role === 'user' ? userBubbleStyles : assistantBubbleStyles"
+            >
+              <!-- 内容槽位：等待态/用户纯文本/助手 Markdown 三分支（分支条件读取 msg 响应式状态） -->
+              <template #content>
+                <span
+                  v-if="msg.role !== 'user' && !msg.content && msg.streaming"
+                  class="stream-waiting"
+                >
                   <LoadingOutlined spin /> 正在思考...
                 </span>
+                <span v-else-if="msg.role === 'user'">{{ msg.content }}</span>
                 <MarkdownMessage v-else :content="msg.content" :streaming="!!msg.streaming" />
-              </div>
-            </template>
-            <div class="message-time">
-              <ClockCircleOutlined />
-              {{ formatTime(msg.timestamp) }}
-            </div>
+              </template>
+              <template #footer>
+                <span class="message-time">
+                  <ClockCircleOutlined />
+                  {{ formatTime(msg.timestamp) }}
+                </span>
+              </template>
+            </Bubble>
           </div>
         </div>
 
       </div>
 
-      <!-- 输入区 -->
-      <div class="input-area">
-        <!-- 已上传附件暂存区（图片缩略图 / 文档文件名，一行展示） -->
-        <div class="pending-images" v-if="attachmentEnabled && pendingAttachments.length > 0">
-          <div v-for="att in pendingAttachments" :key="att.key" class="pending-image-item">
-            <div class="pending-image-thumb" :title="att.fileName">
-              <a-spin v-if="att.uploading" size="small" />
-              <a-image
-                v-else-if="att.isImage"
-                :src="att.url"
-                :fallback="IMAGE_FALLBACK"
-                :width="72"
-                :height="72"
-                class="pending-image-img"
-              />
-              <div v-else class="pending-doc-chip">
-                <FileTextOutlined class="doc-chip-icon" />
-                <span class="doc-chip-name">{{ att.fileName }}</span>
-              </div>
-            </div>
-            <a-button
-              v-if="!att.uploading"
-              size="small"
-              shape="circle"
-              danger
-              class="pending-image-remove"
-              @click="removeAttachment(att)"
-            >
-              <template #icon><CloseOutlined /></template>
-            </a-button>
+      <!-- 输入区：Sender 组件（Enter 发送 / Shift+Enter 换行，loading 时显示停止按钮）。
+           发送可用性由组件内部守卫（内容非空且非生成中）驱动，勿传 send-disabled——
+           该 prop 经上下文透传时存在渲染不同步问题，会导致按钮卡在禁用态无法发送 -->
+      <Sender
+        ref="senderRef"
+        v-model:value="inputMessage"
+        class="chat-sender"
+        :loading="isLoading"
+        :placeholder="inputPlaceholder"
+        :auto-size="{ minRows: 3, maxRows: 6 }"
+        @submit="onSubmit"
+        @cancel="stopStream"
+        @paste="handlePaste"
+      >
+        <!-- 附件暂存区：FileCardList 官方卡片列表（响应式 items），空时隐藏。
+             注：Attachments 内部 FileList 存在 items 解构冻结缺陷（卡片永不渲染），故卡片改由
+             导出的 FileCardList 展示 -->
+        <template #header>
+          <div v-if="attachmentEnabled && pendingAttachments.length > 0" class="chat-attachments">
+            <FileCardList
+              :items="attachmentItems"
+              :removable="isRemovable"
+              overflow="scrollX"
+              @remove="onAttachmentRemove"
+            />
           </div>
-        </div>
-        <a-textarea
-          v-model:value="inputMessage"
-          @pressEnter="handleEnter"
-          @paste="handlePaste"
-          :disabled="isLoading"
-          :placeholder="inputPlaceholder"
-          :rows="3"
-          class="message-input"
-          :maxlength="2000"
-        />
-        <div class="input-buttons">
-          <a-upload
+        </template>
+        <!-- 上传按钮：Attachments children 模式作为上传触发器（antd Upload 原生接管点击与拖拽，
+             不走 ref.select 链路），跟随当前 Agent 的附件能力开关 -->
+        <template #prefix>
+          <Attachments
             v-if="attachmentEnabled"
             :accept="UPLOAD_ACCEPT"
-            :show-upload-list="false"
             :before-upload="handleUploadSelect"
-            :disabled="isLoading || pendingAttachments.length >= MAX_ATTACHMENT_COUNT"
           >
             <a-tooltip title="上传附件（图片/PDF/Word/TXT，单个 ≤10MB，最多 5 个）">
-              <a-button size="large" class="upload-button">
+              <a-button
+                type="text"
+                class="upload-button"
+                :disabled="isLoading || pendingAttachments.length >= MAX_ATTACHMENT_COUNT"
+              >
                 <template #icon><PaperClipOutlined /></template>
               </a-button>
             </a-tooltip>
-          </a-upload>
-          <a-button
-            v-if="isLoading"
-            danger
-            size="large"
-            @click="stopStream"
-            class="send-button"
-          >
-            <template #icon><PauseCircleOutlined /></template>
-            停止生成
-          </a-button>
-          <a-button
-            v-else
-            type="primary"
-            size="large"
-            @click="sendMessage"
-            :disabled="sendDisabled"
-            class="send-button"
-          >
-            <template #icon><SendOutlined /></template>
-            发送
-          </a-button>
-        </div>
-      </div>
+          </Attachments>
+        </template>
+      </Sender>
     </div>
 
     <!-- 历史记录抽屉 -->
@@ -248,24 +239,22 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeftOutlined,
   PlusOutlined,
-  SendOutlined,
   ClockCircleOutlined,
   LoadingOutlined,
   HistoryOutlined,
   ThunderboltOutlined,
   PaperClipOutlined,
   FileTextOutlined,
-  CloseOutlined,
   BookOutlined,
-  PauseCircleOutlined
 } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import { chatApi, agentApi, attachmentApi } from '../api'
 import { useAttachmentUpload, MAX_ATTACHMENT_COUNT, UPLOAD_ACCEPT, IMAGE_FALLBACK } from '../composables/useAttachmentUpload'
 import { useChatStream } from '../composables/useChatStream'
 import MarkdownMessage from '../components/MarkdownMessage.vue'
-import ThinkingBlock from '../components/ThinkingBlock.vue'
-import ToolSteps from '../components/ToolSteps.vue'
+// ant-design-x 组件：Attachments 上传触发器 / Bubble 气泡 / Sender 输入框 / Think / ThoughtChain / Welcome
+// / FileCardList 附件卡片列表
+import { Attachments, Bubble, FileCardList, Sender, Think, ThoughtChain, Welcome } from 'ant-design-x-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -286,7 +275,6 @@ const attachmentEnabled = computed(() => !!currentAgent.value?.enableImageUpload
 const {
   pendingAttachments,
   uploadingCount,
-  hasReadyAttachments,
   removeAttachment,
   handlePaste,
   handleUploadSelect,
@@ -299,6 +287,27 @@ const {
 const imageAttachments = (msg) => (msg.attachments || []).filter(att => att.isImage)
 const documentAttachments = (msg) => (msg.attachments || []).filter(att => !att.isImage)
 
+// 暂存条目 → FileCardList 受控 items（平铺 FileCard 字段）：上传中显示加载态，图片携带预览地址
+const attachmentItems = computed(() => pendingAttachments.value.map(att => ({
+  key: att.key,
+  name: att.fileName,
+  type: att.isImage ? 'image' : 'file',
+  src: att.isImage ? att.url || undefined : undefined,
+  loading: !!att.uploading
+})))
+
+// 卡片移除按钮可见性：上传中的条目不可移除
+const isRemovable = (item) => {
+  const target = pendingAttachments.value.find(att => att.key === item.key)
+  return !!target && !target.uploading
+}
+
+// FileCardList 卡片移除：按 key 映射回暂存条目，复用统一移除逻辑（同步删除服务端附件）
+const onAttachmentRemove = (item) => {
+  const target = pendingAttachments.value.find(att => att.key === item.key)
+  if (target) removeAttachment(target)
+}
+
 // 输入框占位文案
 const inputPlaceholder = computed(() =>
   attachmentEnabled.value
@@ -306,12 +315,105 @@ const inputPlaceholder = computed(() =>
     : '输入消息... (Enter 发送, Shift+Enter 换行)'
 )
 
-// 发送按钮禁用条件：加载中/附件上传中；无文字且无可发送附件
-const sendDisabled = computed(() => {
-  if (isLoading.value || uploadingCount.value > 0) return true
-  const hasText = inputMessage.value.trim().length > 0
-  return !(hasText || hasReadyAttachments.value)
-})
+// Sender 实例引用：用于程序化清空/回填输入框
+const senderRef = ref(null)
+
+// 定位 Sender 内部的原生 textarea（组件内部值经真实 input 事件同步，链路可靠）
+const getSenderTextarea = () => senderRef.value?.nativeElement?.querySelector('textarea') || null
+
+// 程序化清空输入框：focus + 全选 + execCommand('delete')，经真实 input 事件驱动组件内部值同步。
+// 直接写 v-model（inputMessage.value = ''）在子组件侧存在渲染不同步问题，仅在 execCommand 失效时兜底
+const clearSender = () => {
+  const textarea = getSenderTextarea()
+  if (!textarea || !textarea.value) return
+  textarea.focus()
+  textarea.select()
+  if (!document.execCommand('delete')) inputMessage.value = ''
+}
+
+// 程序化回填输入框（发送失败恢复）：全选后以 insertText 整体替换
+const setSenderValue = (text) => {
+  inputMessage.value = text
+  const textarea = getSenderTextarea()
+  if (!textarea) return
+  textarea.focus()
+  textarea.select()
+  if (!document.execCommand('insertText', false, text)) inputMessage.value = text
+}
+
+// ===== X 组件渲染辅助 =====
+
+// 助手消息内容渲染：交给 MarkdownMessage 做流式 Markdown 渲染
+// （流式标记经 Bubble 的 extraInfo 携带进 contentRender 的 info）
+const assistantContentRender = (content, info) =>
+  h(MarkdownMessage, { content, streaming: !!(info && info.extraInfo && info.extraInfo.streaming) })
+
+// 助手气泡等待首个增量时的占位：正在思考...（内联样式，避免插槽作用域问题）
+const renderThinking = () =>
+  h('span', {
+    style: { display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#999', fontSize: '14px' }
+  }, [
+    h(LoadingOutlined, { spin: true }),
+    '正在思考...'
+  ])
+
+// 头像渲染：用户固定 👤，助手用 Agent 配置的 emoji
+const msgAvatar = (msg) => () =>
+  msg.role === 'user' ? '👤' : (currentAgent.value?.avatar || '🤖')
+
+// 用户气泡内容样式：紫渐变白字，贴近原手写视觉
+const userBubbleStyles = {
+  content: {
+    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '20px 20px 4px 20px',
+    boxShadow: '0 4px 16px rgba(102, 126, 234, 0.25)',
+    padding: '16px 20px',
+    fontSize: '15px',
+    lineHeight: 1.7,
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word'
+  }
+}
+
+// 助手气泡内容样式：白底卡片
+const assistantBubbleStyles = {
+  content: {
+    background: '#ffffff',
+    color: '#1a1a1a',
+    border: '1px solid rgba(0, 0, 0, 0.05)',
+    borderRadius: '20px 20px 20px 4px',
+    boxShadow: '0 2px 12px rgba(0, 0, 0, 0.06)',
+    padding: '16px 20px',
+    fontSize: '15px',
+    lineHeight: 1.7
+  }
+}
+
+// Welcome 标题样式：贴近原欢迎语字号
+const welcomeStyles = {
+  title: {
+    fontSize: '26px',
+    fontWeight: 600,
+    color: '#1a1a1a',
+    letterSpacing: '-0.3px'
+  }
+}
+
+// ThoughtChain 数据映射：running→loading，done→success 并附结果文本
+const formatResult = (result) => {
+  const text = typeof result === 'string' ? result : JSON.stringify(result)
+  return text.length > 400 ? text.slice(0, 400) + '…' : text
+}
+
+const toolChainItems = (msg) =>
+  (msg.tools || []).map((t, i) => ({
+    key: String(i),
+    title: t.status === 'running' ? `正在调用工具 ${t.tool}...` : t.tool,
+    status: t.status === 'running' ? 'loading' : 'success',
+    content: t.status === 'done' && t.result !== undefined ? formatResult(t.result) : undefined
+  }))
 
 // 生成会话ID
 const generateSessionId = () => {
@@ -331,31 +433,30 @@ const scrollToBottom = () => {
   }
 }
 
-// 处理 Enter 键
-const handleEnter = (e) => {
-  if (!e.shiftKey) {
-    e.preventDefault()
-    sendMessage()
-  }
-}
 
 // 发送消息（流式）：先建空助手消息，事件增量追加，打字机模式
-const sendMessage = async () => {
-  if (sendDisabled.value) return
+// 由 Sender @submit 触发（默认 Enter 发送 / Shift+Enter 换行）。
+// 消息文本以回调参数（组件内部值，始终同步）为准，不读取 inputMessage；
+// 发送可用性由组件内部守卫（内容非空且非生成中）保证，勿依赖 send-disabled
+const onSubmit = (rawMessage) => {
+  const userMessage = String(rawMessage ?? '').trim()
+  if (!userMessage) return
   if (uploadingCount.value > 0) {
     message.warning('附件上传中，请稍候')
     return
   }
+  sendMessage(userMessage)
+  clearSender()
+}
 
-  const userMessage = inputMessage.value.trim()
+const sendMessage = async (userMessage) => {
+  if (isLoading.value || !userMessage) return
+
   const fileIds = getFileIds()
   const userMsgIndex = messages.value.length
 
   // 发送前保存暂存条目快照：用于气泡展示与发送失败后的恢复
   const savedAttachments = pendingAttachments.value.map(item => ({ ...item }))
-
-  // 清空输入框（立即清空）
-  inputMessage.value = ''
 
   // 添加用户消息（含附件）
   messages.value.push({
@@ -365,7 +466,7 @@ const sendMessage = async () => {
     timestamp: Date.now()
   })
 
-  // 清空附件暂存区
+  // 清空附件暂存区（输入框已由 onSubmit 经内部值同步清空）
   clearAttachments()
 
   // 滚动到底部
@@ -418,7 +519,7 @@ const sendMessage = async () => {
     } else {
       assistantMsg.content = errorText
     }
-    inputMessage.value = userMessage
+    setSenderValue(userMessage)
     restoreAttachments(savedAttachments)
     await nextTick()
     scrollToBottom()
@@ -597,19 +698,15 @@ onMounted(async () => {
   background: rgba(0, 0, 0, 0.25);
 }
 
+/* Welcome 欢迎区：整体下移贴近原空态位置 */
+.chat-welcome {
+  margin-top: 100px;
+}
+
 .welcome-avatar {
   font-size: 96px;
   line-height: 1;
-  margin-bottom: 20px;
   filter: drop-shadow(0 4px 16px rgba(102, 126, 234, 0.2));
-}
-
-.welcome-message h3 {
-  font-size: 26px;
-  font-weight: 600;
-  color: #1a1a1a;
-  margin: 0 0 16px 0;
-  letter-spacing: -0.3px;
 }
 
 .agent-capabilities {
@@ -620,14 +717,14 @@ onMounted(async () => {
 
 .message-item {
   display: flex;
-  gap: 18px;
   margin-bottom: 32px;
   padding: 0 40px;
   animation: fadeIn 0.4s ease;
 }
 
+/* 用户消息整行右对齐（头像由 Bubble 内部按 placement 自动放到右侧） */
 .message-item.user {
-  flex-direction: row-reverse;
+  justify-content: flex-end;
 }
 
 @keyframes fadeIn {
@@ -641,17 +738,22 @@ onMounted(async () => {
   }
 }
 
-.message-avatar {
+/* Bubble 内部渲染的头像：保持原 48px 圆形头像观感 */
+.message-item :deep(.ant-bubble-avatar) {
   flex-shrink: 0;
   width: 48px;
   height: 48px;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   font-size: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
   border: 2px solid #f0f0f0;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
-.message-item.user .message-avatar {
+.message-item.user :deep(.ant-bubble-avatar) {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-color: transparent;
 }
@@ -662,33 +764,20 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-.message-text {
-  background: white;
-  padding: 16px 20px;
-  border-radius: 20px 20px 20px 4px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  line-height: 1.7;
-  font-size: 15px;
-  position: relative;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  color: #1a1a1a;
-}
-
 .message-item.user .message-bubble {
   align-items: flex-end;
 }
 
-.message-item.user .message-text {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border: none;
-  border-radius: 20px 20px 4px 20px;
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.25);
+/* 思考过程 / 工具调用与气泡的间距 */
+.msg-think {
+  margin-bottom: 8px;
 }
 
-/* 流式等待提示（尚未收到首个增量时） */
+.msg-tools {
+  margin-bottom: 8px;
+}
+
+/* 流式等待提示（尚未收到首个增量时，#content 插槽内） */
 .stream-waiting {
   display: inline-flex;
   align-items: center;
@@ -696,100 +785,32 @@ onMounted(async () => {
   color: #999;
 }
 
+/* 气泡 footer 时间戳 */
 .message-time {
   font-size: 13px;
   color: #999;
-  margin-top: 8px;
-  padding: 0 12px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.input-area {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: white;
-  padding: 20px 24px;
+/* Sender 外观：贴近原输入区卡片 */
+.chat-sender {
   border-radius: 24px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
   border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-.input-buttons {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.input-buttons :deep(span.ant-upload) {
-  margin-right: auto;
-}
-
 .upload-button {
   border-radius: 16px;
   font-size: 20px;
-  padding: 0 18px;
   height: 44px;
+  width: 44px;
 }
 
-/* 已上传图片暂存区 */
-.pending-images {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.pending-image-item {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.pending-image-thumb {
-  width: 72px;
-  height: 72px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid #e8e8e8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #fafafa;
-}
-
-.pending-image-thumb :deep(.ant-image),
-.pending-image-thumb :deep(img) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pending-image-remove {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  z-index: 2;
-}
-
-/* 消息气泡中的图片 */
-.message-images {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.message-item.user .message-images {
-  justify-content: flex-end;
-}
-
-.message-images :deep(.ant-image img) {
-  object-fit: cover;
-  border-radius: 8px;
+/* 附件暂存卡片列表（Attachments，Sender header 槽位）：留出与输入区的间距 */
+.chat-attachments {
+  margin-bottom: 8px;
 }
 
 /* 历史抽屉图片缩略图 */
@@ -806,24 +827,6 @@ onMounted(async () => {
   object-fit: cover;
   border-radius: 6px;
   border: 1px solid #e8e8e8;
-}
-
-/* 暂存区中的文档附件 */
-.pending-doc-chip {
-  width: 72px;
-  height: 72px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: #fafafa;
-}
-
-.pending-doc-chip .doc-chip-icon {
-  font-size: 20px;
-  color: #667eea;
 }
 
 /* 消息气泡/历史抽屉中的文档附件 */
@@ -855,41 +858,6 @@ onMounted(async () => {
 .context-doc-chip {
   padding: 4px 8px;
   font-size: 12px;
-}
-
-.message-input {
-  flex: 1;
-  resize: none;
-  border-radius: 12px;
-  font-size: 15px;
-  border: 1.5px solid #e8e8e8;
-  transition: all 0.3s ease;
-}
-
-.message-input:focus {
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-}
-
-.send-button {
-  height: auto;
-  border-radius: 16px;
-  padding: 0 32px;
-  font-size: 15px;
-  font-weight: 600;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.send-button:hover:not(:disabled) {
-  box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
-  transform: translateY(-1px);
-}
-
-.send-button:active:not(:disabled) {
-  transform: translateY(0);
 }
 
 /* 历史记录样式 */

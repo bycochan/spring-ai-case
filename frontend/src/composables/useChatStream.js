@@ -78,7 +78,7 @@ export function useChatStream() {
           }
           break
         case 'thinking':
-          // 思考增量与正文视觉区分，由 ThinkingBlock 展示
+          // 思考增量与正文视觉区分，由 Think 组件展示
           if (targetState && event.content) {
             pending.thinking += event.content
             scheduleFlush()

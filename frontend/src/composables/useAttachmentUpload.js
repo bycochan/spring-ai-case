@@ -1,5 +1,6 @@
 import { computed, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
+import Upload from 'ant-design-vue/es/upload'
 import { attachmentApi } from '../api'
 
 // 上传限制：单个 10MB，单条消息最多 5 个，支持图片与文档
@@ -158,11 +159,13 @@ export function useAttachmentUpload(enabled = null) {
   }
 
   /**
-   * 上传控件选择文件入口（before-upload 返回 false 阻止自动上传）
+   * 上传控件选择文件入口（before-upload 钩子）：走统一 addFiles 校验与服务端上传。
+   * 返回 Upload.LIST_IGNORE 让 Upload 完全跳过该文件（不进内部列表、不触发 onChange），
+   * 受控列表由暂存区驱动，避免 Attachments 组件出现"幻影卡片"。
    */
   const handleUploadSelect = (file) => {
     addFiles([file])
-    return false
+    return Upload.LIST_IGNORE
   }
 
   /**

@@ -110,63 +110,67 @@
               </template>
             </a-empty>
 
-            <div
+            <!-- 每条消息一个 Bubble（沿用外层滚动容器）：用户靠右、助手靠左。
+                 勿传 :loading/loading-render/content-render——Bubble 内部以解构常量判断 loading 分支
+                 （挂载时冻结），会永久卡在 loading 态；等待态与内容统一改由 #content 插槽分支渲染 -->
+            <Bubble
               v-for="(msg, index) in chatMessages"
               :key="index"
-              :class="['message-item', msg.role === 'user' ? 'user' : 'assistant']"
+              :placement="msg.role === 'user' ? 'end' : 'start'"
+              variant="filled"
+              shape="corner"
+              :class="['chat-bubble', msg.role === 'user' ? 'chat-bubble--user' : 'chat-bubble--assistant']"
+              :content="msg.content"
             >
-              <a-avatar :size="40" class="message-avatar">
-                {{ msg.role === 'user' ? '👤' : '🤖' }}
-              </a-avatar>
-              <div class="message-bubble">
-                <div class="message-text" v-if="msg.role === 'user'">{{ msg.content }}</div>
-                <template v-else>
-                  <ThinkingBlock :thinking="msg.thinking" :streaming="!!msg.streaming" />
-                  <div class="message-text">
-                    <span v-if="!msg.content && msg.streaming" class="stream-waiting">
-                      <LoadingOutlined spin /> 正在思考...
-                    </span>
-                    <MarkdownMessage v-else :content="msg.content" :streaming="!!msg.streaming" />
-                  </div>
-                </template>
-                <div class="message-time">
+              <template #content>
+                <div v-if="msg.role !== 'user'" class="assistant-content">
+                  <Think
+                    v-if="msg.thinking"
+                    :loading="!!msg.streaming"
+                    :default-expanded="false"
+                  >{{ msg.thinking }}</Think>
+                  <span
+                    v-if="!msg.content && msg.streaming"
+                    class="stream-waiting"
+                  >
+                    <LoadingOutlined spin /> 正在思考...
+                  </span>
+                  <MarkdownMessage v-else :content="msg.content" :streaming="!!msg.streaming" />
+                </div>
+                <span v-else>{{ msg.content }}</span>
+              </template>
+              <template #avatar>
+                <a-avatar
+                  :size="40"
+                  class="chat-avatar"
+                  :class="{ 'chat-avatar--user': msg.role === 'user' }"
+                >
+                  {{ msg.role === 'user' ? '👤' : '🤖' }}
+                </a-avatar>
+              </template>
+              <template #footer>
+                <div class="bubble-time">
                   <ClockCircleOutlined />
                   {{ formatTime(msg.timestamp) }}
                 </div>
-              </div>
-            </div>
+              </template>
+            </Bubble>
           </div>
 
           <div class="input-area">
-            <a-textarea
+            <!-- Sender 替代原 textarea + 发送/停止按钮：默认 Enter 发送，loading 时按钮变停止 -->
+            <!-- 未选知识库时经 disabled 同时禁用输入与发送按钮（?? 优先级链路确定，不受 send-disabled 渲染同步问题影响） -->
+            <Sender
+              ref="senderRef"
               v-model:value="inputMessage"
-              @pressEnter="handleEnter"
+              :loading="isLoading"
+              :placeholder="isLoading ? '回答生成中，可点击右侧按钮停止...' : '输入问题测试知识库索引... (Enter 发送)'"
               :disabled="!currentKB"
-              placeholder="输入问题测试知识库索引... (Enter 发送)"
-              :rows="2"
-              class="message-input"
+              :auto-size="{ minRows: 2, maxRows: 5 }"
+              class="message-sender"
+              @cancel="stopStream"
+              @submit="onSubmit"
             />
-            <a-button
-              v-if="isLoading"
-              danger
-              size="large"
-              @click="stopStream"
-              class="send-button"
-            >
-              <template #icon><PauseCircleOutlined /></template>
-              停止生成
-            </a-button>
-            <a-button
-              v-else
-              type="primary"
-              size="large"
-              @click="sendMessage"
-              :disabled="!inputMessage.trim() || !currentKB"
-              class="send-button"
-            >
-              <template #icon><SendOutlined /></template>
-              发送
-            </a-button>
           </div>
         </a-card>
       </a-col>
@@ -198,23 +202,22 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, h, onMounted, nextTick } from 'vue'
 import {
   PlusOutlined,
   DeleteOutlined,
-  SendOutlined,
   ClockCircleOutlined,
   LoadingOutlined,
   InboxOutlined,
   FileTextOutlined,
-  FolderOutlined,
-  PauseCircleOutlined
+  FolderOutlined
 } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
+// ant-design-x-vue-next 对话组件（样式已在 main.js 全局引入）
+import { Bubble, Sender, Think } from 'ant-design-x-vue-next'
 import { chatApi, ragApi } from '../api'
 import { useChatStream } from '../composables/useChatStream'
 import MarkdownMessage from '../components/MarkdownMessage.vue'
-import ThinkingBlock from '../components/ThinkingBlock.vue'
 
 const knowledgeBases = ref([])
 const currentKB = ref(null)
@@ -360,20 +363,29 @@ const customUpload = async ({ file, onProgress, onSuccess, onError }) => {
   }
 }
 
-// 处理 Enter 键
-const handleEnter = (e) => {
-  if (!e.shiftKey) {
-    e.preventDefault()
-    sendMessage()
-  }
+// Sender 实例引用：用于程序化清空输入框
+const senderRef = ref(null)
+
+// 定位 Sender 内部的原生 textarea（组件内部值经真实 input 事件同步，链路可靠）
+const getSenderTextarea = () => senderRef.value?.nativeElement?.querySelector('textarea') || null
+
+// 程序化清空输入框：focus + 全选 + execCommand('delete')，经真实 input 事件驱动组件内部值同步
+const clearSender = () => {
+  const textarea = getSenderTextarea()
+  if (!textarea || !textarea.value) return
+  textarea.focus()
+  textarea.select()
+  if (!document.execCommand('delete')) inputMessage.value = ''
+}
+
+// Sender 提交回调：消息文本以回调参数（组件内部值，始终同步）为准
+const onSubmit = (rawMessage) => {
+  sendMessage(String(rawMessage ?? '').trim())
 }
 
 // 发送消息（流式）：先建空助手消息，事件增量追加，打字机模式
-const sendMessage = async () => {
-  if (!inputMessage.value.trim() || isLoading.value || !currentKB.value) return
-
-  const userMessage = inputMessage.value.trim()
-  inputMessage.value = ''
+const sendMessage = async (userMessage) => {
+  if (!userMessage || isLoading.value || !currentKB.value) return
 
   chatMessages.value.push({
     role: 'user',
@@ -381,6 +393,7 @@ const sendMessage = async () => {
     timestamp: Date.now()
   })
 
+  clearSender()
   scrollToBottom()
   isLoading.value = true
 
@@ -726,15 +739,10 @@ onMounted(() => {
   opacity: 0.4;
 }
 
-.message-item {
-  display: flex;
-  gap: 16px;
-  margin-bottom: 28px;
+/* ===== 对话气泡（ant-design-x Bubble） ===== */
+.chat-bubble {
+  margin-bottom: 24px;
   animation: fadeIn 0.4s ease;
-}
-
-.message-item.user {
-  flex-direction: row-reverse;
 }
 
 @keyframes fadeIn {
@@ -748,208 +756,101 @@ onMounted(() => {
   }
 }
 
-.message-avatar {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  font-size: 24px;
-  border: 2px solid #f0f0f0;
+/* 助手气泡：白底 + 描边 + 阴影，保持原观感；靠近头像的左上角收小 */
+.chat-bubble--assistant :deep(.ant-bubble-content) {
+  background: white;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  padding: 16px 20px;
+  border-radius: 4px 20px 20px 20px;
+  color: #1a1a1a;
+  font-size: 15px;
+  line-height: 1.7;
 }
 
-.message-item.user .message-avatar {
+/* 用户气泡：紫渐变 + 白字，保持原观感；靠近头像的右上角收小 */
+.chat-bubble--user :deep(.ant-bubble-content) {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.25);
+  padding: 16px 20px;
+  border-radius: 20px 4px 20px 20px;
+  color: white;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 头像（沿用原 44px 观感） */
+.chat-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 24px;
+  background: #fff;
+  border: 2px solid #f0f0f0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+.chat-avatar--user {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-color: transparent;
 }
 
-.message-bubble {
-  max-width: 70%;
-  display: flex;
-  flex-direction: column;
+/* 思考过程折叠块（Think）与正文间距 */
+.chat-bubble--assistant :deep(.ant-think) {
+  margin-bottom: 12px;
 }
 
-.message-text {
-  background: white;
-  padding: 16px 20px;
-  border-radius: 20px 20px 20px 4px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  line-height: 1.7;
-  font-size: 15px;
-  position: relative;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  color: #1a1a1a;
-}
-
-.message-item.assistant .message-text::before {
-  display: none;
-}
-
-.message-item.user .message-text::before {
-  display: none;
-}
-
-.message-item.user .message-bubble {
-  align-items: flex-end;
-}
-
-.message-item.user .message-text {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border: none;
-  border-radius: 20px 20px 4px 20px;
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.25);
-}
-
-/* 流式等待提示（尚未收到首个增量时） */
-.stream-waiting {
+/* 加载占位："正在思考..."（loadingRender 内容无 scoped 属性，经 :deep 穿透生效） */
+.chat-bubble :deep(.stream-waiting) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: #999;
 }
 
-.message-time {
+/* 气泡 footer：时间戳 */
+.bubble-time {
   font-size: 13px;
   color: #999;
-  margin-top: 8px;
-  padding: 0 10px;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
+/* ===== 输入区（ant-design-x Sender） ===== */
 .input-area {
   flex-shrink: 0;
-  padding: 20px 24px;
+  padding: 16px 24px 20px;
   background: white;
   border-top: 1px solid rgba(0, 0, 0, 0.06);
-  display: flex;
-  gap: 16px;
-  align-items: flex-end;
 }
 
-.message-input {
-  flex: 1;
-  font-size: 15px;
+/* Sender：圆角 + 聚焦紫色光圈，保持原观感 */
+.message-sender {
   border-radius: 12px;
-  border: 1.5px solid #e8e8e8;
   transition: all 0.3s ease;
 }
 
-.message-input:focus-within {
+.message-sender:focus-within {
   border-color: #667eea;
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
 }
 
-.message-input :deep(textarea) {
+/* 输入文字与原 textarea 观感一致 */
+.message-sender :deep(.ant-sender-input),
+.message-sender :deep(.ant-sender-input textarea) {
   font-size: 15px;
   line-height: 1.6;
-  padding: 12px 16px;
 }
 
-.send-button {
-  height: 52px;
-  font-size: 15px;
-  font-weight: 600;
-  padding: 0 32px;
-  border-radius: 16px;
+/* 发送/停止按钮：紫渐变主题 */
+.message-sender :deep(.ant-btn-primary:not(:disabled)) {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border: none;
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.send-button:hover:not(:disabled) {
-  box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
-  transform: translateY(-1px);
-}
-
-.send-button:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-/* 上下文卡片样式 */
-.context-card {
-  height: 100%;
-}
-
-.context-card :deep(.ant-card-body) {
-  padding: 0;
-  height: calc(100% - 70px);
-}
-
-.context-content {
-  height: 100%;
-  overflow-y: auto;
-  padding: 20px;
-}
-
-.context-content::-webkit-scrollbar {
-  width: 6px;
-}
-
-.context-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.context-content::-webkit-scrollbar-thumb {
-  background: #d0d0d0;
-  border-radius: 3px;
-}
-
-.context-content::-webkit-scrollbar-thumb:hover {
-  background: #b0b0b0;
-}
-
-.timeline-icon {
-  font-size: 18px;
-  display: inline-block;
-  width: 28px;
-  height: 28px;
-  line-height: 28px;
-  text-align: center;
-  background: white;
-  border-radius: 50%;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-}
-
-.context-message {
-  padding: 10px 12px;
-  background: #f5f7fa;
-  border-radius: 8px;
-  margin-top: -8px;
-  margin-bottom: 12px;
-}
-
-.context-message-header {
-  margin-bottom: 6px;
-}
-
-.context-role {
-  font-weight: 600;
-  font-size: 13px;
-  color: #333;
-}
-
-.context-time {
-  font-size: 11px;
-  color: #999;
-  margin-bottom: 6px;
-}
-
-.context-message-content {
-  font-size: 12px;
-  color: #666;
-  line-height: 1.5;
-  word-break: break-word;
-  max-height: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-}
 </style>

@@ -39,145 +39,151 @@
     <!-- 主内容区域 -->
     <div class="content-wrapper">
       <!-- 对话卡片 -->
-      <a-card class="chat-card" :bordered="false" :class="{ 'with-context': showContextDrawer }">
-        <div class="messages-container" ref="messagesContainer">
+      <a-card class="chat-card" :bordered="false" :class="{ 'with-context': showContextDrawer }">        <div class="messages-container" ref="messagesContainer">
           <a-empty v-if="messages.length === 0" description="开始新的对话吧！">
             <template #image>
               <div class="empty-icon">💭</div>
             </template>
           </a-empty>
 
-          <div
-            v-for="(msg, index) in messages"
-            :key="index"
-            :class="['message-item', msg.role === 'user' ? 'user' : 'assistant']"
-          >
-            <a-avatar :size="40" class="message-avatar">
-              {{ msg.role === 'user' ? '👤' : '🤖' }}
-            </a-avatar>
-            <div class="message-bubble">
-              <div class="message-attachments" v-if="msg.attachments && msg.attachments.length">
-                <a-image-preview-group>
-                  <a-image
-                    v-for="att in imageAttachments(msg)"
-                    :key="att.fileId"
-                    :src="attachmentApi.attachmentUrl(att.fileId)"
-                    :fallback="IMAGE_FALLBACK"
-                    :width="120"
-                    :height="90"
-                    class="message-image"
-                  />
-                </a-image-preview-group>
-                <a
-                  v-for="att in documentAttachments(msg)"
-                  :key="att.fileId"
-                  class="message-doc-chip"
-                  :href="attachmentApi.attachmentUrl(att.fileId)"
-                  target="_blank"
-                  rel="noopener"
+          <!-- 消息列表：每条消息一个 Bubble，左右布局由 placement 控制（仍使用外层容器滚动） -->
+          <div v-for="(msg, index) in messages" :key="index" class="message-item">
+            <Bubble
+              :placement="msg.role === 'user' ? 'end' : 'start'"
+              variant="filled"
+              shape="corner"
+              :content="msg.content"
+              :loading="msg.role !== 'user' && !msg.content && !!msg.streaming"
+              :loading-render="loadingRender"
+              :styles="bubbleStyles(msg)"
+            >
+              <!-- 头像槽位：保持原有头像素材与配色 -->
+              <template #avatar>
+                <a-avatar
+                  :size="48"
+                  :class="['chat-avatar', msg.role === 'user' ? 'chat-avatar-user' : 'chat-avatar-assistant']"
                 >
-                  <FileTextOutlined />
-                  <span class="doc-chip-name">{{ att.fileName }}</span>
-                </a>
-              </div>
-              <div class="message-text" v-if="msg.role === 'user'">{{ msg.content }}</div>
-              <template v-else>
-                <ThinkingBlock :thinking="msg.thinking" :streaming="!!msg.streaming" />
-                <ToolSteps v-if="msg.tools && msg.tools.length" :tools="msg.tools" />
-                <div class="message-text">
-                  <span v-if="!msg.content && msg.streaming" class="stream-waiting">
-                    <LoadingOutlined spin /> 正在思考...
-                  </span>
-                  <MarkdownMessage v-else :content="msg.content" :streaming="!!msg.streaming" />
-                </div>
+                  {{ msg.role === 'user' ? '👤' : '🤖' }}
+                </a-avatar>
               </template>
-              <div class="message-time">
-                <ClockCircleOutlined />
-                {{ formatTime(msg.timestamp) }}
-              </div>
-            </div>
+
+              <!-- 头部槽位：用户消息附件区 / 助手消息深度思考与工具调用过程 -->
+              <template #header>
+                <div v-if="msg.attachments && msg.attachments.length" class="bubble-attachments">
+                  <a-image-preview-group>
+                    <a-image
+                      v-for="att in imageAttachments(msg)"
+                      :key="att.fileId"
+                      :src="attachmentApi.attachmentUrl(att.fileId)"
+                      :fallback="IMAGE_FALLBACK"
+                      :width="120"
+                      :height="90"
+                      class="message-image"
+                    />
+                  </a-image-preview-group>
+                  <a
+                    v-for="att in documentAttachments(msg)"
+                    :key="att.fileId"
+                    class="message-doc-chip"
+                    :href="attachmentApi.attachmentUrl(att.fileId)"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    <FileTextOutlined />
+                    <span class="doc-chip-name">{{ att.fileName }}</span>
+                  </a>
+                </div>
+                <!-- 深度思考折叠块：流式中呈进行态，结束后默认收起、可展开 -->
+                <Think
+                  v-if="msg.role !== 'user' && msg.thinking"
+                  class="bubble-think"
+                  :loading="!!msg.streaming"
+                  :default-expanded="false"
+                  :title="msg.streaming ? '正在深度思考...' : '已深度思考（点击展开）'"
+                >
+                  {{ msg.thinking }}
+                </Think>
+                <!-- 工具调用链：运行中 loading、完成 success，结果文本过长时截断 -->
+                <ThoughtChain
+                  v-if="msg.role !== 'user' && msg.tools && msg.tools.length"
+                  class="bubble-tools"
+                  :items="toolChainItems(msg)"
+                />
+              </template>
+
+              <!-- 内容槽位：等待态/用户纯文本/助手 Markdown 三分支（分支条件读取 msg 响应式状态） -->
+              <template #content>
+                <span
+                  v-if="msg.role !== 'user' && !msg.content && msg.streaming"
+                  class="stream-waiting"
+                >
+                  <LoadingOutlined spin /> 正在思考...
+                </span>
+                <span v-else-if="msg.role === 'user'">{{ msg.content }}</span>
+                <MarkdownMessage v-else :content="msg.content" :streaming="!!msg.streaming" />
+              </template>
+
+              <!-- 底部槽位：时间戳 -->
+              <template #footer>
+                <span class="message-time">
+                  <ClockCircleOutlined />
+                  {{ formatTime(msg.timestamp) }}
+                </span>
+              </template>
+            </Bubble>
           </div>
         </div>
-
         <div class="input-area">
-          <!-- 已上传附件暂存区（图片缩略图 / 文档文件名，一行展示） -->
-          <div class="pending-images" v-if="attachmentEnabled && pendingAttachments.length > 0">
-            <div v-for="att in pendingAttachments" :key="att.key" class="pending-image-item">
-              <div class="pending-image-thumb" :title="att.fileName">
-                <a-spin v-if="att.uploading" size="small" />
-                <a-image
-                  v-else-if="att.isImage"
-                  :src="att.url"
-                  :fallback="IMAGE_FALLBACK"
-                  :width="72"
-                  :height="72"
-                  class="pending-image-img"
+          <!-- Sender：header 放附件暂存区，prefix 放上传按钮；loading 时自动切换为停止按钮。
+               发送可用性由组件内部守卫（内容非空且非生成中）驱动，勿传 send-disabled——
+               该 prop 经上下文透传时存在渲染不同步问题，会导致按钮卡在禁用态无法发送 -->
+          <Sender
+            ref="senderRef"
+            v-model:value="inputMessage"
+            :loading="isLoading"
+            :placeholder="inputPlaceholder"
+            :auto-size="{ minRows: 3, maxRows: 6 }"
+            @submit="onSubmit"
+            @cancel="stopStream"
+            @paste="handlePaste"
+            class="chat-sender"
+          >
+            <!-- 附件暂存区：FileCardList 官方卡片列表（响应式 items），空时隐藏。
+                 注：Attachments 内部 FileList 存在 items 解构冻结缺陷（卡片永不渲染），故卡片改由
+                 导出的 FileCardList 展示 -->
+            <template #header>
+              <div v-if="attachmentEnabled && pendingAttachments.length > 0" class="chat-attachments">
+                <FileCardList
+                  :items="attachmentItems"
+                  :removable="isRemovable"
+                  overflow="scrollX"
+                  @remove="onAttachmentRemove"
                 />
-                <div v-else class="pending-doc-chip">
-                  <FileTextOutlined class="doc-chip-icon" />
-                  <span class="doc-chip-name">{{ att.fileName }}</span>
-                </div>
               </div>
-              <a-button
-                v-if="!att.uploading"
-                size="small"
-                shape="circle"
-                danger
-                class="pending-image-remove"
-                @click="removeAttachment(att)"
+            </template>
+
+            <!-- 上传按钮：Attachments children 模式作为上传触发器（antd Upload 原生接管点击与拖拽，
+                 不走 ref.select 链路），跟随当前 Agent 的附件能力开关 -->
+            <template #prefix>
+              <Attachments
+                v-if="attachmentEnabled"
+                :accept="UPLOAD_ACCEPT"
+                :before-upload="handleUploadSelect"
               >
-                <template #icon><CloseOutlined /></template>
-              </a-button>
-            </div>
-          </div>
-          <div class="input-row">
-            <a-upload
-              v-if="attachmentEnabled"
-              :accept="UPLOAD_ACCEPT"
-              :show-upload-list="false"
-              :before-upload="handleUploadSelect"
-              :disabled="isLoading || pendingAttachments.length >= MAX_ATTACHMENT_COUNT"
-            >
-              <a-tooltip title="上传附件（图片/PDF/Word/TXT，单个 ≤10MB，最多 5 个）">
-                <a-button size="large" class="upload-button">
-                  <template #icon><PaperClipOutlined /></template>
-                </a-button>
-              </a-tooltip>
-            </a-upload>
-            <a-textarea
-              v-model:value="inputMessage"
-              @pressEnter="handleEnter"
-              @paste="handlePaste"
-              :placeholder="inputPlaceholder"
-              :rows="3"
-              :disabled="isLoading"
-              class="message-input"
-            />
-            <a-button
-              v-if="isLoading"
-              danger
-              size="large"
-              @click="stopStream"
-              class="send-button"
-            >
-              <template #icon><PauseCircleOutlined /></template>
-              停止生成
-            </a-button>
-            <a-button
-              v-else
-              type="primary"
-              size="large"
-              @click="sendMessage"
-              :disabled="sendDisabled"
-              class="send-button"
-            >
-              <template #icon><SendOutlined /></template>
-              发送
-            </a-button>
-          </div>
+                <a-tooltip title="上传附件（图片/PDF/Word/TXT，单个 ≤10MB，最多 5 个）">
+                  <a-button
+                    size="large"
+                    class="upload-button"
+                    :disabled="isLoading || pendingAttachments.length >= MAX_ATTACHMENT_COUNT"
+                  >
+                    <template #icon><PaperClipOutlined /></template>
+                  </a-button>
+                </a-tooltip>
+              </Attachments>
+            </template>
+          </Sender>
         </div>
       </a-card>
-
       <!-- 右侧上下文面板 -->
       <transition name="slide-fade">
         <div v-if="showContextDrawer" class="context-panel">
@@ -187,8 +193,8 @@
           </div>
           <div class="context-content">
             <a-timeline>
-              <a-timeline-item 
-                v-for="(msg, index) in messages" 
+              <a-timeline-item
+                v-for="(msg, index) in messages"
                 :key="index"
                 :color="msg.role === 'user' ? 'blue' : 'green'"
               >
@@ -228,7 +234,6 @@
         </div>
       </transition>
     </div>
-    
     <!-- Agent 选择模态框 -->
     <a-modal
       v-model:open="showAgentModal"
@@ -243,12 +248,12 @@
         <h4>1. 选择 Agent</h4>
         <div class="agent-list">
           <a-row :gutter="[16, 16]">
-            <a-col 
-              v-for="agent in agents" 
-              :key="agent.id" 
+            <a-col
+              v-for="agent in agents"
+              :key="agent.id"
               :span="12"
             >
-              <div 
+              <div
                 :class="['agent-card', { 'selected': selectedAgentId === agent.id }]"
                 @click="selectedAgentId = agent.id"
               >
@@ -281,10 +286,10 @@
           </a-select-option>
         </a-select>
         <div v-if="selectedKnowledgeBaseId" style="margin-top: 8px">
-          <a-alert 
-            message="启用知识库后，AI 将基于知识库内容回答问题" 
-            type="info" 
-            show-icon 
+          <a-alert
+            message="启用知识库后，AI 将基于知识库内容回答问题"
+            type="info"
+            show-icon
           />
         </div>
       </div>
@@ -298,22 +303,21 @@ import { useRoute } from 'vue-router'
 import {
   UserOutlined,
   DeleteOutlined,
-  SendOutlined,
   ClockCircleOutlined,
   LoadingOutlined,
   HistoryOutlined,
   PaperClipOutlined,
-  FileTextOutlined,
-  CloseOutlined,
-  PauseCircleOutlined
+  FileTextOutlined
 } from '@ant-design/icons-vue'
+// 发送/停止图标已移除：Sender 组件自带发送与停止按钮
 import { chatApi, agentApi, ragApi, attachmentApi } from '../api'
 import { message } from 'ant-design-vue'
 import { useAttachmentUpload, MAX_ATTACHMENT_COUNT, UPLOAD_ACCEPT, IMAGE_FALLBACK } from '../composables/useAttachmentUpload'
 import { useChatStream } from '../composables/useChatStream'
 import MarkdownMessage from '../components/MarkdownMessage.vue'
-import ThinkingBlock from '../components/ThinkingBlock.vue'
-import ToolSteps from '../components/ToolSteps.vue'
+// ant-design-x 组件：Bubble 消息气泡 / Sender 输入框 / Think 深度思考 / ThoughtChain 工具调用链
+// / Attachments 上传触发器 / FileCardList 附件卡片列表
+import { Attachments, Bubble, FileCardList, Sender, Think, ThoughtChain } from 'ant-design-x-vue-next'
 
 const route = useRoute()
 const { start: startStream, stop: stopStream } = useChatStream()
@@ -342,7 +346,6 @@ const attachmentEnabled = computed(() => {
 const {
   pendingAttachments,
   uploadingCount,
-  hasReadyAttachments,
   removeAttachment,
   handlePaste,
   handleUploadSelect,
@@ -355,6 +358,78 @@ const {
 const imageAttachments = (msg) => (msg.attachments || []).filter(att => att.isImage)
 const documentAttachments = (msg) => (msg.attachments || []).filter(att => !att.isImage)
 
+// 暂存条目 → FileCardList 受控 items（平铺 FileCard 字段）：上传中显示加载态，图片携带预览地址
+const attachmentItems = computed(() => pendingAttachments.value.map(att => ({
+  key: att.key,
+  name: att.fileName,
+  type: att.isImage ? 'image' : 'file',
+  src: att.isImage ? att.url || undefined : undefined,
+  loading: !!att.uploading
+})))
+
+// 卡片移除按钮可见性：上传中的条目不可移除
+const isRemovable = (item) => {
+  const target = pendingAttachments.value.find(att => att.key === item.key)
+  return !!target && !target.uploading
+}
+
+// FileCardList 卡片移除：按 key 映射回暂存条目，复用统一移除逻辑（同步删除服务端附件）
+const onAttachmentRemove = (item) => {
+  const target = pendingAttachments.value.find(att => att.key === item.key)
+  if (target) removeAttachment(target)
+}
+
+// 工具结果统一以 JSON 文本展示，过长时截断（沿用原工具步骤组件的逻辑）
+const formatResult = (result) => {
+  const text = typeof result === 'string' ? result : JSON.stringify(result)
+  return text.length > 400 ? text.slice(0, 400) + '…' : text
+}
+
+// 工具调用过程映射为 ThoughtChain 节点：运行中 loading、完成 success
+const toolChainItems = (msg) =>
+  (msg.tools || []).map((t, i) => ({
+    key: String(i),
+    title: t.status === 'running' ? `正在调用工具 ${t.tool}...` : t.tool,
+    status: t.status === 'running' ? 'loading' : 'success',
+    content: t.status === 'done' && t.result !== undefined ? formatResult(t.result) : undefined
+  }))
+// 气泡语义样式：保持原有观感（用户紫渐变白字、助手白底阴影、18px 圆角 + 顶部收角）
+const bubbleStyles = (msg) => {
+  const base = {
+    root: { columnGap: '18px' },
+    body: { maxWidth: '75%' }
+  }
+  if (msg.role === 'user') {
+    return {
+      ...base,
+      content: {
+        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        color: '#fff',
+        padding: '18px 24px',
+        borderRadius: '18px',
+        borderTopRightRadius: '6px',
+        boxShadow: '0 2px 10px rgba(102, 126, 234, 0.25)',
+        fontSize: '17px',
+        lineHeight: 1.8,
+        whiteSpace: 'pre-wrap'
+      }
+    }
+  }
+  return {
+    ...base,
+    content: {
+      background: '#fff',
+      padding: '18px 24px',
+      borderRadius: '18px',
+      borderTopLeftRadius: '6px',
+      boxShadow: '0 2px 10px rgba(0, 0, 0, 0.08)',
+      fontSize: '17px',
+      lineHeight: 1.8,
+      whiteSpace: 'pre-wrap'
+    }
+  }
+}
+
 // 输入框占位文案
 const inputPlaceholder = computed(() =>
   attachmentEnabled.value
@@ -362,12 +437,31 @@ const inputPlaceholder = computed(() =>
     : '输入消息... (Enter 发送, Shift+Enter 换行)'
 )
 
-// 发送按钮禁用条件：加载中/附件上传中；无文字且无可发送附件
-const sendDisabled = computed(() => {
-  if (isLoading.value || uploadingCount.value > 0) return true
-  const hasText = inputMessage.value.trim().length > 0
-  return !(hasText || hasReadyAttachments.value)
-})
+// Sender 实例引用：用于程序化清空/回填输入框
+const senderRef = ref(null)
+
+// 定位 Sender 内部的原生 textarea（组件内部值经真实 input 事件同步，链路可靠）
+const getSenderTextarea = () => senderRef.value?.nativeElement?.querySelector('textarea') || null
+
+// 程序化清空输入框：focus + 全选 + execCommand('delete')，经真实 input 事件驱动组件内部值同步。
+// 直接写 v-model（inputMessage.value = ''）在子组件侧存在渲染不同步问题，仅在 execCommand 失效时兜底
+const clearSender = () => {
+  const textarea = getSenderTextarea()
+  if (!textarea || !textarea.value) return
+  textarea.focus()
+  textarea.select()
+  if (!document.execCommand('delete')) inputMessage.value = ''
+}
+
+// 程序化回填输入框（发送失败恢复）：全选后以 insertText 整体替换
+const setSenderValue = (text) => {
+  inputMessage.value = text
+  const textarea = getSenderTextarea()
+  if (!textarea) return
+  textarea.focus()
+  textarea.select()
+  if (!document.execCommand('insertText', false, text)) inputMessage.value = text
+}
 
 // 切换 Agent 后若新 Agent 未开启附件上传，清空暂存区并释放服务端附件
 watch(attachmentEnabled, (enabled) => {
@@ -403,21 +497,20 @@ const loadKnowledgeBases = async () => {
     console.error('加载知识库列表失败:', error)
   }
 }
-
 // 处理选择 Agent
 const handleSelectAgent = () => {
   if (!selectedAgentId.value) {
     message.warning('请选择一个 Agent')
     return
   }
-  
+
   // 创建新对话
   sessionId.value = generateSessionId()
   currentAgentId.value = selectedAgentId.value
   currentKnowledgeBaseId.value = selectedKnowledgeBaseId.value || null
   messages.value = []
   showAgentModal.value = false
-  
+
   // 显示开场白
   const selectedAgent = agents.value.find(a => a.id === selectedAgentId.value)
   if (selectedAgent && selectedAgent.welcomeMessage) {
@@ -428,12 +521,12 @@ const handleSelectAgent = () => {
     })
     scrollToBottom()
   }
-  
+
   // 如果 Agent 启用了 MCP，自动开启 MCP 开关
   if (selectedAgent && selectedAgent.enableMCP) {
     enableMCP.value = true
   }
-  
+
   let successMessage = `已切换到 ${selectedAgent.name}`
   if (currentKnowledgeBaseId.value) {
     const selectedKB = knowledgeBases.value.find(kb => kb.id === currentKnowledgeBaseId.value)
@@ -464,23 +557,23 @@ const scrollToBottom = () => {
   })
 }
 
-// 处理 Enter 键
-const handleEnter = (e) => {
-  if (!e.shiftKey) {
-    e.preventDefault()
-    sendMessage()
-  }
-}
-
-// 发送消息（流式）：先建空助手消息，事件增量追加，打字机模式
-const sendMessage = async () => {
-  if (sendDisabled.value) return
+// Sender 提交回调：Enter 发送 / Shift+Enter 换行由默认 submitType 处理。
+// 消息文本以回调参数（组件内部值，始终同步）为准，不读取 inputMessage；
+// 发送可用性由组件内部守卫（内容非空且非生成中）保证，勿依赖 send-disabled
+const onSubmit = (rawMessage) => {
+  const userMessage = String(rawMessage ?? '').trim()
+  if (!userMessage) return
   if (uploadingCount.value > 0) {
     message.warning('附件上传中，请稍候')
     return
   }
+  sendMessage(userMessage)
+  clearSender()
+}
+// 发送消息（流式）：先建空助手消息，事件增量追加，打字机模式
+const sendMessage = async (userMessage) => {
+  if (isLoading.value || !userMessage) return
 
-  const userMessage = inputMessage.value.trim()
   const fileIds = getFileIds()
   const userMsgIndex = messages.value.length
 
@@ -495,8 +588,7 @@ const sendMessage = async () => {
     timestamp: Date.now()
   })
 
-  // 清空输入框与附件暂存区
-  inputMessage.value = ''
+  // 清空附件暂存区（输入框已由 onSubmit 经内部值同步清空）
   clearAttachments()
 
   scrollToBottom()
@@ -547,14 +639,13 @@ const sendMessage = async () => {
     } else {
       assistantMsg.content = errorText
     }
-    inputMessage.value = userMessage
+    setSenderValue(userMessage)
     restoreAttachments(savedAttachments)
   } finally {
     isLoading.value = false
     assistantMsg.streaming = false
   }
 }
-
 // 新建对话
 const newConversation = () => {
   sessionId.value = generateSessionId()
@@ -577,15 +668,15 @@ onMounted(async () => {
   await loadAgents()
   await loadKnowledgeBases()
   sessionId.value = generateSessionId()
-  
+
   // 从 URL 参数初始化配置
   const { agentId, knowledgeBaseId, enableMCP: mcpParam } = route.query
-  
+
   if (agentId) {
     // 使用指定的 Agent
     currentAgentId.value = agentId
     const agent = agents.value.find(a => a.id === agentId)
-    
+
     if (agent) {
       // 显示开场白
       if (agent.welcomeMessage) {
@@ -595,17 +686,17 @@ onMounted(async () => {
           timestamp: Date.now()
         })
       }
-      
+
       // 设置 MCP
       if (mcpParam === '1' || agent.enableMCP) {
         enableMCP.value = true
       }
-      
+
       // 设置知识库
       if (knowledgeBaseId) {
         currentKnowledgeBaseId.value = knowledgeBaseId
       }
-      
+
       message.success(`欢迎使用 ${agent.name}`)
     }
   } else {
@@ -733,15 +824,10 @@ onMounted(async () => {
   opacity: 0.4;
 }
 
+/* 消息行：仅保留间距与入场动画，左右布局交由 Bubble 的 placement 控制 */
 .message-item {
-  display: flex;
-  gap: 18px;
   margin-bottom: 32px;
   animation: fadeIn 0.4s ease;
-}
-
-.message-item.user {
-  flex-direction: row-reverse;
 }
 
 @keyframes fadeIn {
@@ -755,73 +841,39 @@ onMounted(async () => {
   }
 }
 
-.message-avatar {
-  flex-shrink: 0;
-  width: 48px;
-  height: 48px;
-  background: #fff;
+/* Bubble 头像槽位样式 */
+.chat-avatar {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   font-size: 26px;
+}
+
+.chat-avatar-assistant {
+  background: #fff;
   border: 2px solid #f0f0f0;
 }
 
-.message-item.user .message-avatar {
+.chat-avatar-user {
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-color: transparent;
 }
 
-.message-bubble {
-  max-width: 75%;
+/* Bubble 头部槽位：附件区与思考/工具链的间距 */
+.bubble-attachments {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
-.message-text {
-  background: white;
-  padding: 18px 24px;
-  border-radius: 18px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  line-height: 1.8;
-  font-size: 17px;
-  position: relative;
+.bubble-think {
+  margin-bottom: 8px;
 }
 
-.message-item.assistant .message-text::before {
-  content: '';
-  position: absolute;
-  left: -10px;
-  top: 14px;
-  width: 0;
-  height: 0;
-  border-top: 10px solid transparent;
-  border-bottom: 10px solid transparent;
-  border-right: 10px solid white;
+.bubble-tools {
+  margin-bottom: 8px;
 }
 
-.message-item.user .message-text::before {
-  content: '';
-  position: absolute;
-  right: -10px;
-  top: 14px;
-  width: 0;
-  height: 0;
-  border-top: 10px solid transparent;
-  border-bottom: 10px solid transparent;
-  border-left: 10px solid #667eea;
-}
-
-.message-item.user .message-bubble {
-  align-items: flex-end;
-}
-
-.message-item.user .message-text {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-}
-
-/* 流式等待提示（尚未收到首个增量时） */
+/* 流式等待提示（首个增量尚未到达时的加载态） */
 .stream-waiting {
   display: inline-flex;
   align-items: center;
@@ -829,30 +881,35 @@ onMounted(async () => {
   color: #999;
 }
 
+/* 消息时间戳（Bubble footer 槽位，间距由 Bubble 自带的 footer margin 提供） */
 .message-time {
   font-size: 14px;
   color: #999;
-  margin-top: 10px;
   padding: 0 12px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-
 .input-area {
   flex-shrink: 0;
   padding: 20px 40px 24px;
   background: white;
   border-top: 1px solid #e8e8e8;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
-.input-row {
-  display: flex;
-  gap: 18px;
-  align-items: flex-end;
+/* Sender 输入卡片：保持原有输入观感 */
+.chat-sender {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  border-radius: 16px;
+}
+
+.chat-sender :deep(.ant-sender-content) {
+  padding: 10px 12px 10px 16px;
+}
+
+.chat-sender :deep(.ant-sender-input) {
+  font-size: 17px;
+  line-height: 1.6;
 }
 
 .upload-button {
@@ -862,79 +919,9 @@ onMounted(async () => {
   font-size: 20px;
 }
 
-/* 已上传图片暂存区 */
-.pending-images {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.pending-image-item {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.pending-image-thumb {
-  width: 72px;
-  height: 72px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid #e8e8e8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #fafafa;
-}
-
-.pending-image-thumb :deep(.ant-image),
-.pending-image-thumb :deep(img) {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pending-image-remove {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  z-index: 2;
-}
-
-/* 消息气泡中的图片 */
-.message-images {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.message-item.user .message-images {
-  justify-content: flex-end;
-}
-
-.message-images :deep(.ant-image img) {
-  object-fit: cover;
-  border-radius: 8px;
-}
-
-/* 暂存区中的文档附件 */
-.pending-doc-chip {
-  width: 72px;
-  height: 72px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: #fafafa;
-}
-
-.pending-doc-chip .doc-chip-icon {
-  font-size: 20px;
-  color: #667eea;
+/* 附件暂存卡片列表（Attachments，Sender header 槽位）：留出与输入区的间距 */
+.chat-attachments {
+  margin-bottom: 8px;
 }
 
 /* 消息气泡/上下文中的文档附件 */
@@ -983,31 +970,6 @@ onMounted(async () => {
   border-radius: 6px;
   border: 1px solid #e8e8e8;
 }
-
-.message-input {
-  flex: 1;
-  font-size: 17px;
-}
-
-.message-input :deep(textarea) {
-  font-size: 17px;
-  line-height: 1.6;
-  padding: 14px 18px;
-}
-
-.send-button {
-  height: 56px;
-  font-size: 17px;
-  padding: 0 36px;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.3);
-}
-
-.send-button:hover {
-  box-shadow: 0 4px 14px rgba(102, 126, 234, 0.4);
-  transform: translateY(-2px);
-}
-
 .agent-list {
   max-height: 500px;
   overflow-y: auto;

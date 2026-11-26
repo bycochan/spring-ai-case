@@ -18,20 +18,24 @@
 </template>
 
 <script setup>
-// Markdown 表格增强组件：配合 x-markdown-vue 的 #table 插槽，拦截 Markdown 中所有 GFM 表格，
-// 从插槽暴露的 VNode 子树提取列名（thead/th）与行数据（tbody/tr/td），再用 a-table 渲染，
-// 获得边框、斑马纹、横向滚动等完整能力（方案对齐官方"自定义表格（el-table 插槽）"示例，
-// 表格组件按项目技术栈换用 Ant Design Vue）。
-// 注意：与官方示例一致，单元格仅提取纯文本，行内 Markdown（粗体/链接）不保留格式。
-import { computed } from 'vue'
+// Markdown 表格增强组件：经 ant-design-x-vue-next XMarkdown 的 components.table 映射拦截 GFM 表格。
+// XMarkdown 对自定义标签组件的传参方式（htmlToVNodes）：元素 attrs（class/style 等）与 streamStatus
+// 经 props 传入，原生 <thead>/<tbody> 的 VNode 子树经默认插槽传入。此处从插槽子树提取列名（thead/th）
+// 与行数据（tbody/tr/td），再用 a-table 渲染，获得边框、斑马纹、横向滚动等完整能力；
+// 表格组件按项目技术栈使用 Ant Design Vue。
+// 注意：单元格仅提取纯文本，行内 Markdown（粗体/链接）不保留格式。
+import { computed, useSlots } from 'vue'
 
-const props = defineProps({
-  // #table 插槽暴露的 children：返回原生 table 子树 VNode 数组的函数
-  nodes: {
-    type: Function,
-    default: null
+defineProps({
+  // XMarkdown 注入的流式状态（loading/done）：本组件不使用，仅声明以免落入根节点 attrs
+  streamStatus: {
+    type: String,
+    default: 'done'
   }
 })
+
+// XMarkdown 经默认插槽传入 <thead>/<tbody> 的 VNode 子树
+const slots = useSlots()
 
 // 递归提取 VNode 子树纯文本
 function vnodeText(node) {
@@ -76,10 +80,10 @@ function extractTableData(children) {
   return { columns, rows }
 }
 
-// 一次提取并缓存，避免模板里重复调用 children()（官方示例每列每行各调用一次）
+// 一次提取并缓存，避免模板里重复调用插槽（对每个单元格各调用一次）
 const table = computed(() => {
   try {
-    return extractTableData(props.nodes?.() || [])
+    return extractTableData(slots.default?.() || [])
   } catch {
     return { columns: [], rows: [] }
   }
@@ -89,8 +93,8 @@ const columns = computed(() =>
   table.value.columns.map((title) => ({ title, dataIndex: title, key: title }))
 )
 
-// 回退渲染：函数式组件原样输出原生表格 VNode
-const fallback = () => props.nodes?.()
+// 回退渲染：函数式组件原样输出原生表格 VNode 子树
+const fallback = () => slots.default?.()
 </script>
 
 <style scoped>

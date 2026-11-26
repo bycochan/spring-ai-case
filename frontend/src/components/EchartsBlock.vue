@@ -27,26 +27,37 @@
 </template>
 
 <script setup>
-// ECharts 代码块渲染组件：经 x-markdown-vue 的 codeXRender 扩展点接管 echarts 语言块，
+// ECharts 代码块渲染组件：经 ant-design-x-vue-next XMarkdown 的 components.code 映射接管 echarts 语言块
+// （MarkdownMessage 的 CodeBlock 分发组件传入 lang/content/streamStatus），
 // 对齐官方 my-echarts 示例（JSON option → echarts.init + setOption + ResizeObserver 自适应）。
-// 行为约定：流式拼接中显示骨架屏（官方"流式自定义代码块"推荐过渡）、失败回退源码展示、序号守卫防竞态；
+// 行为约定：流式拼接中显示骨架屏（streamStatus='loading'）、失败回退源码展示、序号守卫防竞态；
 // 相比官方示例的增强：
 // - 内容为纯 JSON 的 ECharts option，JSON.parse 直出，不做任何 JS 求值（安全基线同"不解析原始 HTML"）
 // - echarts 需要真实 DOM 与实例生命周期：nextTick 后 init、卸载时 dispose、容器尺寸变化时 resize
 // - option 内容更新时 setOption(notMerge) 全量替换；暗色主题经 init 主题参数生效
 // - 库体积较大，动态 import 控制首包体积
-import { inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { InfoCircleOutlined, LoadingOutlined } from '@ant-design/icons-vue'
 
-// 组件形态由 codeXRender 以「整个 props 对象」传入（含 raw/isDark 等），
+// lang/content/streamStatus 由 XMarkdown 注入（htmlToVNodes 对 code 标签的特殊处理），
 // 未声明的属性不向下继承，避免脏 attrs 落到 DOM
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps({
-  // x-markdown-vue 代码块节点：{ content, language, inline, ... }
-  raw: {
-    type: Object,
-    default: () => ({})
+  // 代码块语言（应为 'echarts'）
+  lang: {
+    type: String,
+    default: ''
+  },
+  // 代码块原文（纯 JSON option）
+  content: {
+    type: String,
+    default: ''
+  },
+  // 流式状态：'loading' 表示仍有后续内容块，'done' 表示已完成
+  streamStatus: {
+    type: String,
+    default: 'done'
   },
   isDark: {
     type: Boolean,
@@ -54,8 +65,8 @@ const props = defineProps({
   }
 })
 
-// 外层是否流式生成中：MarkdownMessage 经 provide 透传（code 块 props 不含该字段）
-const isStreaming = inject('chatStreaming', ref(false))
+// 外层是否流式生成中：由 XMarkdown 注入的 streamStatus 判定
+const isStreaming = computed(() => props.streamStatus === 'loading')
 
 const chartEl = ref(null)
 const rendered = ref(false)
@@ -66,7 +77,7 @@ let renderTimer = null
 let renderSeq = 0
 let resizeObserver = null
 
-const source = () => (props.raw?.content || '').trim()
+const source = () => (props.content || '').trim()
 
 const theme = () => (props.isDark ? 'dark' : 'default')
 
