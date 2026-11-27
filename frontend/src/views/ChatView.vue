@@ -180,6 +180,19 @@
                   </a-button>
                 </a-tooltip>
               </Attachments>
+
+              <!-- 优化提示词按钮：调用后端 LLM 将输入框草稿优化后直接回填替换 -->
+              <a-tooltip title="优化提示词">
+                <a-button
+                  type="text"
+                  class="optimize-button"
+                  :disabled="promptOptimizeDisabled"
+                  :loading="optimizingPrompt"
+                  @click="onOptimizePrompt"
+                >
+                  <template #icon><BulbOutlined /></template>
+                </a-button>
+              </a-tooltip>
             </template>
           </Sender>
         </div>
@@ -307,7 +320,8 @@ import {
   LoadingOutlined,
   HistoryOutlined,
   PaperClipOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  BulbOutlined
 } from '@ant-design/icons-vue'
 // 发送/停止图标已移除：Sender 组件自带发送与停止按钮
 import { chatApi, agentApi, ragApi, attachmentApi } from '../api'
@@ -461,6 +475,35 @@ const setSenderValue = (text) => {
   textarea.focus()
   textarea.select()
   if (!document.execCommand('insertText', false, text)) inputMessage.value = text
+}
+
+// 提示词优化请求进行中标记：按钮 loading 防重复点击
+const optimizingPrompt = ref(false)
+
+// 优化按钮禁用态：草稿为空或流式生成中禁用；优化请求期间不套用禁用判断（按钮已呈 loading 态防重复点击）
+const promptOptimizeDisabled = computed(() => {
+  if (optimizingPrompt.value) return false
+  return !inputMessage.value.trim() || isLoading.value
+})
+
+// 点击优化提示词：成功后经 setSenderValue 可靠链路直接回填替换输入框草稿；
+// 失败提示后端中文错误信息，输入框原文保持不变。当前选定 Agent 时请求携带 agentId
+const onOptimizePrompt = async () => {
+  const draft = inputMessage.value.trim()
+  if (!draft || isLoading.value || optimizingPrompt.value) return
+  optimizingPrompt.value = true
+  try {
+    const response = await chatApi.optimizePrompt(draft, currentAgentId.value)
+    // 竞态防护：优化期间草稿已被编辑/清空或流式生成已开始时，放弃回填避免覆盖最新内容
+    if (isLoading.value || inputMessage.value.trim() !== draft) return
+    setSenderValue(response.data.optimizedPrompt)
+    message.success('提示词已优化')
+  } catch (error) {
+    console.error('提示词优化失败:', error)
+    message.error(error.response?.data?.message || '提示词优化失败，请稍后重试')
+  } finally {
+    optimizingPrompt.value = false
+  }
 }
 
 // 切换 Agent 后若新 Agent 未开启附件上传，清空暂存区并释放服务端附件
@@ -913,6 +956,14 @@ onMounted(async () => {
 }
 
 .upload-button {
+  height: 56px;
+  width: 56px;
+  border-radius: 10px;
+  font-size: 20px;
+}
+
+/* 优化提示词按钮（Sender prefix 槽位）：与上传按钮同尺寸保持布局协调 */
+.optimize-button {
   height: 56px;
   width: 56px;
   border-radius: 10px;

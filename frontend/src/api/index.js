@@ -73,6 +73,16 @@ export const chatApi = {
     }
   },
 
+  // 优化用户提示词（LLM 支持）：将对话输入框草稿优化为更清晰、结构化的提示词
+  // 请求体: { prompt: string, agentId?: string }，返回: { optimizedPrompt: string }
+  // agentId 可选（选定智能体时注入角色上下文），为空时不传该字段
+  optimizePrompt(prompt, agentId = null) {
+    return api.post('/api/chat/optimize-prompt', {
+      prompt,
+      ...(agentId ? { agentId } : {})
+    })
+  },
+
   // 获取会话历史
   getHistory(sessionId) {
     return api.get(`/api/chat/history/${sessionId}`)

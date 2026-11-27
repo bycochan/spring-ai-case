@@ -33,12 +33,12 @@
 - **THEN** 优化提示词 SHALL 注入该 Agent 的名称/描述/系统提示词作为角色上下文；agentId 不存在或不存在 Agent 时按通用优化处理
 
 #### Scenario: 输入校验失败
-- **WHEN** prompt 为空或全空白
-- **THEN** 返回 400 与中文错误信息，不调用大模型
+- **WHEN** prompt 为空、全空白或超过长度上限（20000 字符）
+- **THEN** 抛出 IllegalArgumentException 经全局异常处理器返回 400 与中文错误信息（错误体 `{error, message}` 双键），不调用大模型
 
 #### Scenario: 大模型调用失败
 - **WHEN** ChatModel 调用抛出异常或返回空结果
-- **THEN** 返回 500 与明确中文错误信息（不做模板降级），错误信息可被前端展示
+- **THEN** Service 抛出 IllegalStateException 经全局异常处理器返回 503 与中文错误文案（不做模板降级），异常堆栈仅入日志不透传前端
 
 ### Requirement: 对话输入区优化按钮
 ChatView 与 AgentChatView 的 Sender 输入区 SHALL 新增"优化提示词"按钮，点击后调用优化接口并将返回结果直接回填替换输入框内容。
@@ -55,6 +55,10 @@ ChatView 与 AgentChatView 的 Sender 输入区 SHALL 新增"优化提示词"按
 - **WHEN** 优化接口返回错误（网络失败/服务端 500）
 - **THEN** 输入框内容保持不变，前端 SHALL 展示失败提示信息
 
+#### Scenario: 优化响应竞态防护
+- **WHEN** 优化请求返回前输入框草稿内容发生实质变化（trim 后不等）或被清空，或流式生成已开始
+- **THEN** 优化结果 SHALL 静默放弃回填，保持输入框当前内容不变
+
 #### Scenario: 发送会话携带 Agent 上下文
 - **WHEN** 当前页面选定了智能体（ChatView 的 `currentAgentId` / AgentChatView 的 `currentAgent.id`）
-- **THEN** 优化请求 SHALL 携带该 agentId；未选定时不传
+- **THEN** 优化请求 SHALL 携带该 agentId；ChatView 未选定智能体时按仓库既有约定回退到内置 `default` 通用助手（等价于通用优化），AgentChatView 未绑定智能体时不传

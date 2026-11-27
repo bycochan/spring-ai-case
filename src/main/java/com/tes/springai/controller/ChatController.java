@@ -5,7 +5,9 @@ import com.tes.springai.model.ChatMessage;
 import com.tes.springai.model.ChatRequest;
 import com.tes.springai.model.ChatResponse;
 import com.tes.springai.model.ChatStreamEvent;
+import com.tes.springai.model.PromptOptimizeRequest;
 import com.tes.springai.service.ConversationAgentService;
+import com.tes.springai.service.PromptOptimizeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 多轮对话 REST 接口
@@ -27,8 +30,12 @@ import java.util.List;
 public class ChatController {
 
     private final ConversationAgentService conversationAgentService;
+    private final PromptOptimizeService promptOptimizeService;
 
     private final Gson gson = new Gson();
+
+    /** 提示词草稿长度上限（字符）：超长草稿对优化无意义，直接拒绝避免无效的大模型调用 */
+    private static final int MAX_PROMPT_LENGTH = 20000;
 
     /**
      * 发送聊天消息
@@ -123,5 +130,29 @@ public class ChatController {
     public ResponseEntity<Integer> getActiveSessionCount() {
         int count = conversationAgentService.getActiveSessionCount();
         return ResponseEntity.ok(count);
+    }
+
+    /**
+     * 优化对话输入提示词：调用大模型将用户草稿优化为清晰、结构化的提示词
+     * 请求体: { "prompt": "用户草稿", "agentId": "可选，当前智能体 ID" }
+     * 成功返回: { "optimizedPrompt": "优化后的提示词" }
+     * 校验与依赖失败经全局异常处理器返回 400/503（错误体 {error, message} 双键），不做静默降级
+     */
+    @PostMapping("/optimize-prompt")
+    public ResponseEntity<Map<String, String>> optimizePrompt(@RequestBody PromptOptimizeRequest request) {
+        String prompt = request.getPrompt() == null ? "" : request.getPrompt().trim();
+        log.info("收到提示词优化请求 - agentId: {}, 草稿长度: {}", request.getAgentId(), prompt.length());
+
+        // 输入校验：草稿为空或超长直接拒绝，不调用大模型（IllegalArgumentException 经全局处理器返回 400）
+        if (prompt.isEmpty()) {
+            throw new IllegalArgumentException("优化内容不能为空");
+        }
+        if (prompt.length() > MAX_PROMPT_LENGTH) {
+            throw new IllegalArgumentException("优化内容过长，请控制在 20000 字符以内");
+        }
+
+        // 模型调用失败由 Service 抛 IllegalStateException，经全局异常处理器返回 503 与中文文案
+        String optimized = promptOptimizeService.optimize(prompt, request.getAgentId());
+        return ResponseEntity.ok(Map.of("optimizedPrompt", optimized));
     }
 }
