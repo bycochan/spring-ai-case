@@ -1,239 +1,149 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { 
-  HomeOutlined,
-  BookOutlined, 
+import {
+  MessageOutlined,
+  TeamOutlined,
+  BookOutlined,
   ApiOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined
+  ApartmentOutlined
 } from '@ant-design/icons-vue'
 
 const route = useRoute()
-const selectedKeys = ref(['home'])
+const selectedKeys = ref(['chat'])
 const collapsed = ref(false)
+
+// 顶栏导航高亮映射：聊天双入口归属 chat，Agent 管理归属 agents
+const NAV_ITEMS = [
+  { key: 'chat', path: '/chat', match: ['/', '/chat', '/agent-chat'], icon: MessageOutlined, label: '对话' },
+  { key: 'agents', path: '/agents', match: ['/agents'], icon: TeamOutlined, label: '我的 Agents' },
+  { key: 'rag', path: '/rag', match: ['/rag'], icon: BookOutlined, label: 'RAG 知识库' },
+  { key: 'mcp', path: '/mcp', match: ['/mcp'], icon: ApiOutlined, label: 'MCP 工具' },
+  { key: 'workflow', path: '/workflow', match: ['/workflow'], icon: ApartmentOutlined, label: '工作流' }
+]
 
 watch(
   () => route.path,
   (newPath) => {
-    if (newPath === '/') {
-      selectedKeys.value = ['home']
-    } else if (newPath === '/rag') {
-      selectedKeys.value = ['rag']
-    } else if (newPath === '/mcp') {
-      selectedKeys.value = ['mcp']
-    }
+    const hit = NAV_ITEMS.find((item) => item.match.includes(newPath))
+    selectedKeys.value = hit ? [hit.key] : []
   },
   { immediate: true }
 )
+
+// antd 浅色主题（Ant Design X 独立 WebApp 风格）：默认算法 + 蓝 token 微调
+const themeConfig = computed(() => ({
+  token: {
+    colorPrimary: '#1677ff',
+    colorInfo: '#1677ff',
+    colorBgLayout: '#f5f7fa',
+    borderRadius: 8,
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+  },
+  components: {
+    Menu: {
+      itemSelectedBg: 'rgba(22, 119, 255, 0.08)',
+      itemSelectedColor: '#1677ff',
+      itemColor: '#595959',
+      itemHoverColor: '#1f1f1f',
+      activeBarHeight: 2
+    }
+  }
+}))
 </script>
 
 <template>
-  <div id="app-container">
-    <!-- 左侧菜单栏 -->
-    <a-layout-sider
-      v-model:collapsed="collapsed"
-      :trigger="null"
-      collapsible
-      class="sidebar"
-      :width="240"
-    >
-      <div class="logo">
-        <span class="logo-icon">🤖</span>
-        <span v-if="!collapsed" class="logo-text">Spring AI Agent</span>
+  <a-config-provider :theme="themeConfig">
+    <div id="app-container" class="app-column">
+      <!-- 顶栏导航（独立 WebApp 模式：无侧边栏，全屏内容区） -->
+      <header class="topbar">
+        <div class="topbar-brand" @click="$router.push('/chat')">
+          <span class="logo-icon">◉</span>
+          <span class="logo-text">Spring AI Agent</span>
+        </div>
+        <a-menu v-model:selectedKeys="selectedKeys" mode="horizontal" class="topbar-menu">
+          <a-menu-item v-for="item in NAV_ITEMS" :key="item.key" @click="$router.push(item.path)">
+            <template #icon>
+              <component :is="item.icon" />
+            </template>
+            <span>{{ item.label }}</span>
+          </a-menu-item>
+        </a-menu>
+      </header>
+
+      <!-- 全屏内容区 -->
+      <div class="content">
+        <router-view />
       </div>
-      <a-menu
-        v-model:selectedKeys="selectedKeys"
-        mode="inline"
-        theme="dark"
-        class="nav-menu"
-      >
-        <a-menu-item key="home" @click="$router.push('/')">
-          <template #icon>
-            <HomeOutlined />
-          </template>
-          <span>主页</span>
-        </a-menu-item>
-        <a-menu-item key="rag" @click="$router.push('/rag')">
-          <template #icon>
-            <BookOutlined />
-          </template>
-          <span>RAG 知识库</span>
-        </a-menu-item>
-        <a-menu-item key="mcp" @click="$router.push('/mcp')">
-          <template #icon>
-            <ApiOutlined />
-          </template>
-          <span>MCP 工具</span>
-        </a-menu-item>
-      </a-menu>
-      <div class="collapse-trigger" @click="collapsed = !collapsed">
-        <MenuUnfoldOutlined v-if="collapsed" />
-        <MenuFoldOutlined v-else />
-      </div>
-    </a-layout-sider>
-    
-    <!-- 右侧内容区 -->
-    <div class="content">
-      <router-view />
     </div>
-  </div>
+  </a-config-provider>
 </template>
 
-<style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-html,
-body {
-  height: 100%;
-  overflow: hidden;
-  /* removed rigid min-width to improve responsiveness */
-  min-width: 320px;
-}
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background: #f0f2f5;
-}
-
-#app-container {
+<style scoped>
+.app-column {
   height: 100vh;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   width: 100%;
 }
 
-.ant-layout-sider {
+/* 顶栏：白底细底边，品牌左、导航右 */
+.topbar {
+  height: 56px;
   flex-shrink: 0;
-}
-
-/* 侧边栏样式 */
-.sidebar {
-  background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
-  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.08);
-  position: relative;
-  transition: all 0.2s;
-  height: 100vh;
-  overflow-y: auto;
-}
-
-.sidebar :deep(.ant-layout-sider-children) {
-  display: flex;
-  flex-direction: column;
-}
-
-.logo {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: white;
-  font-size: 20px;
-  font-weight: 700;
-  padding: 20px 16px;
-  cursor: pointer;
-  transition: all 0.3s;
-  user-select: none;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  justify-content: space-between;
+  padding: 0 20px;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
 }
 
-.logo:hover {
-  opacity: 0.95;
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
 }
 
 .logo-icon {
-  font-size: 30px;
+  font-size: 22px;
   line-height: 1;
+  color: var(--accent);
 }
 
 .logo-text {
-  letter-spacing: 0.3px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--text-1);
   white-space: nowrap;
 }
 
-.nav-menu {
+.topbar-menu {
+  flex: 1;
+  justify-content: flex-end;
+  border-bottom: none;
   background: transparent;
-  border: none;
-  flex: 1;
-  padding: 16px 0;
+  min-width: 0;
 }
 
-.nav-menu :deep(.ant-menu-item) {
-  color: rgba(255, 255, 255, 0.95);
-  font-weight: 500;
-  font-size: 15px;
-  border-radius: 8px;
-  margin: 6px 12px;
-  padding: 0 14px;
-  height: 48px;
-  line-height: 48px;
-  transition: all 0.24s;
-}
-
-.nav-menu :deep(.ant-menu-item:hover) {
-  color: white;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.nav-menu :deep(.ant-menu-item-selected) {
-  color: white;
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.nav-menu :deep(.ant-menu-item-selected::after) {
-  border-right: 3px solid rgba(255,255,255,0.95);
-}
-
-.nav-menu :deep(.ant-menu-item .anticon) {
-  font-size: 18px;
-}
-
-.collapse-trigger {
-  color: white;
-  text-align: center;
-  padding: 14px;
-  cursor: pointer;
-  transition: all 0.3s;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 18px;
-}
-
-.collapse-trigger:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
+/* 全屏内容区（聊天页占满，其余页面自行滚动） */
 .content {
-  padding: 16px 20px;
-  height: 100vh;
-  overflow: hidden;
-  background: #f0f2f5;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-base);
 }
 
-/* responsive rules */
 @media (max-width: 992px) {
-  .ant-layout-sider {
-    display: none; /* hide sidebar on smaller screens - keep simple */
+  .topbar {
+    padding: 0 12px;
   }
-  #app-container {
-    flex-direction: column;
-  }
-  .content {
-    height: auto;
-    padding: 12px;
-  }
-}
-
-@media (min-width: 993px) and (max-width: 1280px) {
-  .sidebar {
-    width: 200px !important;
+  .topbar-menu :deep(.ant-menu-item) {
+    padding-inline: 10px;
   }
 }
 </style>

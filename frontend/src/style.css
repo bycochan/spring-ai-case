@@ -1,132 +1,162 @@
+/* ============================================
+   Ant Design X 风格设计系统 —— spring-ai-case
+   白底浅灰分区 / antd 蓝主色 / 精致圆角卡片
+   变量名与历史版本保持一致（值已翻转为浅色）
+   ============================================ */
 :root {
-  /* design tokens */
-  --font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  --text-color: #1a1a1a;
-  --muted-color: #666666;
-  --bg: #f6f7fb;
-  --surface: #ffffff;
-  --primary-500: #667eea;
-  --primary-600: #5b6ef0;
-  --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  /* 底色体系 */
+  --bg-base: #f5f7fa;
+  --bg-deep: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-elevated: #ffffff;
+  --panel: #ffffff;
+  --panel-strong: rgba(255, 255, 255, 0.92);
+  --border: #f0f0f0;
+  --border-strong: #e5e7eb;
+
+  /* 主色（antd 蓝） */
+  --accent: #1677ff;
+  --accent-2: #4096ff;
+  --accent-soft: rgba(22, 119, 255, 0.06);
+  --accent-glow: rgba(22, 119, 255, 0.18);
+  --accent-gradient: linear-gradient(90deg, #1677ff 0%, #4096ff 100%);
+
+  /* 文字（antd 灰阶） */
+  --text-1: #1f1f1f;
+  --text-2: #666666;
+  --text-3: #999999;
+
+  /* 状态色 */
+  --success: #52c41a;
+  --warning: #faad14;
+  --danger: #ff4d4f;
+
+  /* 几何 */
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 20px;
-  --shadow-sm: 0 2px 12px rgba(0,0,0,0.06);
-  --shadow-md: 0 8px 24px rgba(102, 126, 234, 0.12);
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px rgba(0, 0, 0, 0.02);
+  --shadow-md: 0 6px 16px -8px rgba(0, 0, 0, 0.08), 0 9px 28px 0 rgba(0, 0, 0, 0.05);
+  --shadow-glow: 0 4px 16px rgba(22, 119, 255, 0.16);
+
+  /* 字体（antd 默认栈） */
+  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  /* 间距 */
   --space-1: 8px;
   --space-2: 12px;
   --space-3: 16px;
   --space-4: 24px;
   --space-5: 40px;
 
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* 兼容旧变量（映射到新体系） */
+  --primary-500: var(--accent);
+  --primary-600: var(--accent-2);
+  --primary-gradient: var(--accent-gradient);
+  --surface: var(--bg-raised);
+  --text-color: var(--text-1);
+  --muted-color: var(--text-2);
+  --bg: var(--bg-base);
 }
 
 * {
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   height: 100%;
   margin: 0;
-  font-family: var(--font-family);
-  color: var(--text-color);
-  background: var(--bg);
+  font-family: var(--font-body);
+  color: var(--text-1);
+  background: var(--bg-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 a {
-  font-weight: 500;
-  color: var(--primary-500);
+  color: var(--accent);
   text-decoration: none;
 }
 
-a:hover { color: var(--primary-600); }
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
+a:hover {
+  color: var(--accent-2);
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 10px;
-  border: 1px solid transparent;
-  padding: 0.55em 1.1em;
-  font-size: 1em;
-  font-weight: 600;
-  font-family: inherit;
-  background-color: var(--surface);
-  cursor: pointer;
-  transition: all 0.18s ease;
+/* ---- 工具类 ---- */
+.glass-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
 }
 
-button:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
+/* 氛围光斑（页面 hero 装饰，浅色克制版） */
+.glow-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(90px);
+  pointer-events: none;
 }
 
-button:focus,
-button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.12);
+/* 强调文字 */
+.accent-text {
+  color: var(--accent);
 }
 
-.card {
-  padding: 2em;
+/* 渐变强调文字（X 官网 hero 风格） */
+.gradient-text {
+  background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
-#app {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+/* 数字/标签展示字体（X 风格回退 antd 栈，仅字重区分） */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
 }
 
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 16px;
+/* ---- 浅色滚动条 ---- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
-/* small helpers */
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.16);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+* {
+  scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
+  scrollbar-width: thin;
+}
+
+/* ---- 选中文本 ---- */
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---- 屏幕阅读器 ---- */
 .sr-only {
   position: absolute !important;
-  height: 1px; width: 1px;
+  height: 1px;
+  width: 1px;
   overflow: hidden;
   clip: rect(1px, 1px, 1px, 1px);
   white-space: nowrap;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
 }

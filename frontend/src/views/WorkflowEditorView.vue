@@ -37,7 +37,7 @@
           draggable="true"
           @dragstart="onDragStart($event, nodeType)"
         >
-          <component :is="nodeType.icon" />
+          <span class="node-icon"><component :is="nodeType.icon" /></span>
           <span>{{ nodeType.label }}</span>
         </div>
       </div>
@@ -751,9 +751,9 @@ const runTest = async () => {
   }
 }
 
-// 返回首页
+// 返回 Agent 管理
 const backToHome = () => {
-  router.push('/')
+  router.push('/agents')
 }
 
 // 发布工作流
@@ -789,9 +789,9 @@ const publishWorkflow = async () => {
     }
     
     showPublishModal.value = false
-    // 跳转到首页
+    // 跳转到 Agent 管理，便于查看新发布的 Agent
     setTimeout(() => {
-      router.push('/')
+      router.push('/agents')
     }, 1000)
   } catch (error) {
     console.error('发布失败:', error)
@@ -872,10 +872,10 @@ onMounted(async () => {
 
 <style scoped>
 .workflow-editor {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f5f5f5;
+  background: var(--bg-base);
 }
 
 .editor-toolbar {
@@ -883,8 +883,8 @@ onMounted(async () => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 24px;
-  background: white;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
   z-index: 10;
 }
 
@@ -898,6 +898,7 @@ onMounted(async () => {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
+  color: var(--text-1);
 }
 
 .node-panel {
@@ -905,10 +906,11 @@ onMounted(async () => {
   left: 20px;
   top: 100px;
   width: 180px;
-  background: white;
-  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   padding: 16px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-md);
   z-index: 5;
 }
 
@@ -916,6 +918,7 @@ onMounted(async () => {
   margin: 0 0 16px 0;
   font-size: 14px;
   font-weight: 600;
+  color: var(--text-1);
 }
 
 .node-list {
@@ -929,20 +932,94 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #f5f5f5;
-  border-radius: 6px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-1);
+  font-size: 13px;
   cursor: move;
   transition: all 0.2s;
 }
 
 .node-item:hover {
-  background: #e6f7ff;
+  background: var(--accent-soft);
+  border-color: rgba(22, 119, 255, 0.3);
+  color: var(--accent);
   transform: translateX(4px);
+}
+
+.node-icon {
+  color: var(--accent);
 }
 
 .flow-container {
   flex: 1;
   position: relative;
+}
+
+/* ---- Vue Flow 画布浅色化 ---- */
+
+/* 自定义节点：白底 + var(--border) 边框（未注册类型走 default 节点兜底） */
+.flow-container :deep(.vue-flow__node) {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 选中态：蓝色描边 */
+.flow-container :deep(.vue-flow__node.selected) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow), var(--shadow-md);
+}
+
+/* 连接桩：antd 蓝（默认主题为深色） */
+.flow-container :deep(.vue-flow__handle) {
+  background: var(--accent);
+  border-color: var(--bg-deep);
+}
+
+/* 连线：浅灰蓝，hover/选中变蓝 */
+.flow-container :deep(.vue-flow__edge-path) {
+  stroke: #c0c8d4;
+  stroke-width: 2;
+}
+
+.flow-container :deep(.vue-flow__edge:hover .vue-flow__edge-path),
+.flow-container :deep(.vue-flow__edge.selected .vue-flow__edge-path) {
+  stroke: var(--accent);
+}
+
+/* 背景点阵：极浅灰 */
+.flow-container :deep(.vue-flow__background circle) {
+  fill: #dde3ec;
+}
+
+/* 缩放控件 / 小地图：白底卡片 */
+.flow-container :deep(.vue-flow__controls) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.flow-container :deep(.vue-flow__controls-button) {
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
+}
+
+.flow-container :deep(.vue-flow__controls-button svg) {
+  fill: var(--text-2);
+}
+
+.flow-container :deep(.vue-flow__minimap) {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
 }
 
 .param-mapping {
@@ -968,8 +1045,9 @@ onMounted(async () => {
 .test-output {
   margin-top: 12px;
   padding: 12px;
-  background: #f5f5f5;
-  border-radius: 4px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   max-height: 300px;
   overflow: auto;
   font-size: 12px;
@@ -982,22 +1060,22 @@ onMounted(async () => {
 .debug-output {
   margin-top: 8px;
   padding: 12px;
-  background: #f6ffed;
-  border: 1px solid #b7eb8f;
-  border-radius: 4px;
+  background: rgba(82, 196, 26, 0.06);
+  border: 1px solid rgba(82, 196, 26, 0.35);
+  border-radius: var(--radius-sm);
   max-height: 300px;
   overflow: auto;
   font-size: 12px;
-  color: #389e0d;
+  color: var(--success);
 }
 
 .help-text {
   font-size: 12px;
-  color: #999;
+  color: var(--text-3);
 }
 
 .help-text.success {
-  color: #52c41a;
+  color: var(--success);
   font-weight: 500;
 }
 </style>

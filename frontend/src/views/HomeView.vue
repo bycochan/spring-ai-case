@@ -2,8 +2,11 @@
   <div class="home-view">
     <!-- 头部欢迎区 -->
     <div class="welcome-section">
+      <!-- 氛围光斑 -->
+      <span class="glow-orb orb-cyan"></span>
+      <span class="glow-orb orb-blue"></span>
       <div class="welcome-content">
-        <h1 class="welcome-title">🤖 AI Agent 智能助手</h1>
+        <h1 class="welcome-title">🤖 <span class="gradient-text">AI Agent 智能助手</span></h1>
         <p class="welcome-subtitle">创建你的专属 AI 助手，开启智能对话之旅</p>
       </div>
       <a-button type="primary" size="large" @click="showCreateModal = true" class="create-btn">
@@ -29,7 +32,7 @@
         <div 
           v-for="agent in agents" 
           :key="agent.id" 
-          class="agent-card"
+          class="agent-card glass-panel"
           @click="startChatWithAgent(agent)"
         >
           <div class="agent-card-header">
@@ -519,46 +522,41 @@ onMounted(() => {
 
 <style scoped>
 .home-view {
-  height: 100vh;
-  background: linear-gradient(180deg, #f8f9fe 0%, #ffffff 100%);
+  height: 100%;
+  background: var(--bg-base);
   padding: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
 
+/* 白底 hero：白到极浅蓝渐变 + 极克制淡蓝光斑 */
 .welcome-section {
-  background: var(--primary-gradient);
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+  border-bottom: 1px solid var(--border);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   padding: 40px 48px;
   margin-bottom: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  box-shadow: var(--shadow-md);
   position: relative;
   overflow: hidden;
 }
 
-.welcome-section::before {
-  content: '';
-  position: absolute;
-  top: -40%;
-  right: -10%;
-  width: 360px;
-  height: 360px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, transparent 70%);
-  border-radius: 50%;
+.orb-cyan {
+  top: -55%;
+  right: -6%;
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle, rgba(22, 119, 255, 0.08) 0%, transparent 70%);
 }
 
-.welcome-section::after {
-  content: '';
-  position: absolute;
-  bottom: -20%;
+.orb-blue {
+  bottom: -55%;
   left: -4%;
-  width: 260px;
-  height: 260px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0%, transparent 70%);
-  border-radius: 50%;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, rgba(64, 150, 255, 0.07) 0%, transparent 70%);
 }
 
 .welcome-content {
@@ -568,45 +566,42 @@ onMounted(() => {
 }
 
 .welcome-title {
+  font-family: var(--font-display);
   font-size: 40px;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0 0 8px 0;
-  color: white;
+  color: var(--text-1);
   letter-spacing: -0.5px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .welcome-subtitle {
   font-size: 16px;
-  color: rgba(255, 255, 255, 0.95);
+  color: var(--text-2);
   margin: 0;
   font-weight: 400;
   letter-spacing: 0.2px;
 }
 
+/* 创建按钮：外观交给主题 token，这里只做尺寸与氛围 */
 .create-btn {
-  height: 52px;
+  height: 44px;
   padding: 0 28px;
   font-size: 15px;
-  border-radius: 26px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-  background: white;
-  border: none;
-  color: var(--primary-500);
-  font-weight: 700;
+  font-weight: 600;
+  border-radius: 22px;
   position: relative;
   z-index: 1;
+  box-shadow: var(--shadow-sm);
   transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .create-btn:hover {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
-  transform: translateY(-2px) scale(1.01);
-  color: var(--primary-600);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
 }
 
 .agents-section {
-  background: var(--surface);
+  background: var(--bg-base);
   border-radius: 0;
   padding: 32px 48px;
   box-shadow: none;
@@ -621,16 +616,18 @@ onMounted(() => {
 }
 
 .section-header h2 {
+  font-family: var(--font-display);
   font-size: 24px;
   font-weight: 600;
   margin: 0;
-  color: #333;
+  color: var(--text-1);
 }
 
 .empty-icon {
   font-size: 96px;
   margin-bottom: 20px;
-  opacity: 0.28;
+  opacity: 0.3;
+  filter: grayscale(0.35);
 }
 
 .agent-grid {
@@ -640,34 +637,32 @@ onMounted(() => {
   max-height: none;
 }
 
+/* Agent 卡片：白底 .glass-panel（背景/边框/圆角/基础阴影由工具类提供） */
 .agent-card {
-  background: var(--surface);
-  border-radius: var(--radius-lg);
   padding: 20px;
-  box-shadow: var(--shadow-sm);
   transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
-  border: 1px solid rgba(0, 0, 0, 0.04);
   position: relative;
   overflow: hidden;
 }
 
+/* 卡片顶部 hover 横条：蓝色渐变 */
 .agent-card::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 4px;
-  background: var(--primary-gradient);
+  height: 3px;
+  background: var(--accent-gradient);
   transform: scaleX(0);
   transition: transform 0.32s ease;
 }
 
 .agent-card:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 12px 32px rgba(102, 126, 234, 0.12);
-  border-color: rgba(102, 126, 234, 0.12);
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-md);
+  border-color: rgba(22, 119, 255, 0.35);
 }
 
 .agent-card:hover::before {
@@ -686,43 +681,58 @@ onMounted(() => {
 .agent-avatar {
   font-size: 44px;
   line-height: 1;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.08));
 }
 
 .agent-actions { display: flex; gap: 6px; }
 
-.action-btn { opacity: 0.6; transition: all 0.18s; border-radius: 8px; }
-.action-btn:hover { opacity: 1; background: rgba(102, 126, 234, 0.06); }
+.action-btn { opacity: 0.6; transition: all 0.18s; border-radius: var(--radius-sm); }
+.action-btn:hover { opacity: 1; background: var(--accent-soft); }
 
 .agent-card-body { margin-bottom: 16px; }
 
-.agent-name { font-size: 18px; font-weight: 700; margin: 0 0 6px 0; color: var(--text-color); }
+.agent-name { font-size: 18px; font-weight: 700; margin: 0 0 6px 0; color: var(--text-1); }
 
-.agent-description { font-size: 13px; color: var(--muted-color); line-height: 1.6; margin: 0 0 10px 0; min-height: 36px; }
+.agent-description { font-size: 13px; color: var(--text-2); line-height: 1.6; margin: 0 0 10px 0; min-height: 36px; }
 
 .agent-tags { display: flex; gap: 8px; flex-wrap: wrap; }
 
-.agent-card-footer { margin-top: 12px; padding-top: 12px; border-top: 1px solid #f4f4f4; }
+.agent-card-footer { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
 
-.agent-card-footer .ant-btn { height: 44px; border-radius: 22px; font-weight: 600; font-size: 14px; transition: all 0.24s; }
-.agent-card-footer .ant-btn-primary { background: var(--primary-gradient); border: none; box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2); }
-.agent-card-footer .ant-btn-primary:hover { box-shadow: 0 6px 16px rgba(102, 126, 234, 0.28); transform: translateY(-1px); }
-.agent-card-footer .ant-btn-default { border: 1.2px solid #ececec; background: white; }
-.agent-card-footer .ant-btn-default:hover { border-color: var(--primary-500); color: var(--primary-500); background: rgba(102, 126, 234, 0.04); }
+/* 底部按钮：仅尺寸微调，外观由主题驱动 */
+.agent-card-footer .ant-btn { height: 44px; border-radius: 22px; font-weight: 600; font-size: 14px; }
 
 /* 模态框样式 */
-.emoji-selector { display: grid; grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 8px; padding: 8px; background: #f5f7fa; border-radius: 8px; }
+.emoji-selector {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
+  gap: 8px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
 
-.emoji-option { font-size: 26px; text-align: center; padding: 8px; cursor: pointer; border-radius: 8px; transition: all 0.18s; border: 2px solid transparent; }
-.emoji-option:hover { background: #eef3ff; transform: scale(1.06); }
-.emoji-option.selected { background: var(--primary-gradient); border-color: var(--primary-500); box-shadow: 0 2px 8px rgba(102, 126, 234, 0.18); }
+.emoji-option {
+  font-size: 26px;
+  text-align: center;
+  padding: 8px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: all 0.18s;
+  border: 2px solid transparent;
+}
+.emoji-option:hover { background: var(--accent-soft); transform: scale(1.06); }
+.emoji-option.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
 
-.help-text { display: block; font-size: 12px; color: #9aa3b2; margin-top: 6px; }
-.help-text.success { color: #52c41a; }
+.help-text { display: block; font-size: 12px; color: var(--text-3); margin-top: 6px; }
+.help-text.success { color: var(--success); }
 
 :deep(.ant-form-item-label > label) { font-weight: 600; }
 
-:deep(.ant-divider) { margin: 20px 0; border-color: #ececec; }
+:deep(.ant-divider) { margin: 20px 0; border-color: var(--border); }
 
 /* responsive tweaks */
 @media (max-width: 992px) {

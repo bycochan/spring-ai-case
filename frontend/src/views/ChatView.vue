@@ -39,22 +39,41 @@
     <!-- 主内容区域 -->
     <div class="content-wrapper">
       <!-- 对话卡片 -->
-      <a-card class="chat-card" :bordered="false" :class="{ 'with-context': showContextDrawer }">        <div class="messages-container" ref="messagesContainer">
-          <a-empty v-if="messages.length === 0" description="开始新的对话吧！">
-            <template #image>
-              <div class="empty-icon">💭</div>
-            </template>
-          </a-empty>
+      <a-card class="chat-card" :bordered="false" :class="{ 'with-context': showContextDrawer }">
+        <div class="messages-container" ref="messagesContainer">
+          <div class="messages-inner">
+            <!-- 空态欢迎区：Welcome 渐变大标题 + Prompts 建议卡片（点击经 setSenderValue 回填输入框） -->
+            <div v-if="messages.length === 0" class="chat-welcome">
+              <Welcome variant="borderless" class="welcome-hero">
+                <template #icon>
+                  <div class="welcome-logo">◉</div>
+                </template>
+                <template #title>
+                  <span class="welcome-title gradient-text">你好，我是 Spring AI Agent</span>
+                </template>
+                <template #description>
+                  <span class="welcome-desc">
+                    基于智谱 GLM 的企业级 AI 助手，支持多轮对话、知识库检索与 MCP 工具调用。
+                    从下方建议开始，或直接输入你的问题。
+                  </span>
+                </template>
+              </Welcome>
+              <Prompts
+                class="welcome-prompts"
+                title="试试这样问"
+                wrap
+                :items="welcomePrompts"
+                @item-click="onPromptClick"
+              />
+            </div>
 
-          <!-- 消息列表：每条消息一个 Bubble，左右布局由 placement 控制（仍使用外层容器滚动） -->
+            <!-- 消息列表：每条消息一个 Bubble，左右布局由 placement 控制（仍使用外层容器滚动） -->
           <div v-for="(msg, index) in messages" :key="index" class="message-item">
             <Bubble
               :placement="msg.role === 'user' ? 'end' : 'start'"
               variant="filled"
               shape="corner"
               :content="msg.content"
-              :loading="msg.role !== 'user' && !msg.content && !!msg.streaming"
-              :loading-render="loadingRender"
               :styles="bubbleStyles(msg)"
             >
               <!-- 头像槽位：保持原有头像素材与配色 -->
@@ -132,8 +151,10 @@
               </template>
             </Bubble>
           </div>
+          </div>
         </div>
         <div class="input-area">
+          <div class="input-inner">
           <!-- Sender：header 放附件暂存区，prefix 放上传按钮；loading 时自动切换为停止按钮。
                发送可用性由组件内部守卫（内容非空且非生成中）驱动，勿传 send-disabled——
                该 prop 经上下文透传时存在渲染不同步问题，会导致按钮卡在禁用态无法发送 -->
@@ -195,6 +216,7 @@
               </a-tooltip>
             </template>
           </Sender>
+          </div>
         </div>
       </a-card>
       <!-- 右侧上下文面板 -->
@@ -332,6 +354,8 @@ import MarkdownMessage from '../components/MarkdownMessage.vue'
 // ant-design-x 组件：Bubble 消息气泡 / Sender 输入框 / Think 深度思考 / ThoughtChain 工具调用链
 // / Attachments 上传触发器 / FileCardList 附件卡片列表
 import { Attachments, Bubble, FileCardList, Sender, Think, ThoughtChain } from 'ant-design-x-vue-next'
+// 空态欢迎区组件（新增，独立导入避免触碰既有导入行）：Welcome 欢迎主体 / Prompts 建议卡片
+import { Prompts, Welcome } from 'ant-design-x-vue-next'
 
 const route = useRoute()
 const { start: startStream, stop: stopStream } = useChatStream()
@@ -407,7 +431,7 @@ const toolChainItems = (msg) =>
     status: t.status === 'running' ? 'loading' : 'success',
     content: t.status === 'done' && t.result !== undefined ? formatResult(t.result) : undefined
   }))
-// 气泡语义样式：保持原有观感（用户紫渐变白字、助手白底阴影、18px 圆角 + 顶部收角）
+// 气泡语义样式：用户蓝渐变白字、助手白底阴影、18px 圆角 + 顶部收角
 const bubbleStyles = (msg) => {
   const base = {
     root: { columnGap: '18px' },
@@ -417,12 +441,12 @@ const bubbleStyles = (msg) => {
     return {
       ...base,
       content: {
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        background: 'linear-gradient(135deg, #1677ff 0%, #4096ff 100%)',
         color: '#fff',
         padding: '18px 24px',
         borderRadius: '18px',
         borderTopRightRadius: '6px',
-        boxShadow: '0 2px 10px rgba(102, 126, 234, 0.25)',
+        boxShadow: '0 2px 10px rgba(22, 119, 255, 0.25)',
         fontSize: '17px',
         lineHeight: 1.8,
         whiteSpace: 'pre-wrap'
@@ -747,11 +771,26 @@ onMounted(async () => {
     currentAgentId.value = 'default'
   }
 })
+
+// ===== 空态欢迎区（纯 UI 新增，不改动任何既有逻辑）=====
+// 建议卡片数据：label 为短标题，description 为点击后回填输入框的完整提示词
+const welcomePrompts = [
+  { key: 'prompt-explain', icon: '💡', label: '解释一个概念', description: '请用通俗的语言解释什么是大语言模型（LLM），并举例说明它的典型应用场景。' },
+  { key: 'prompt-write', icon: '✍️', label: '帮我写一段文案', description: '请为智能客服助手产品写一段发布会开场文案，要求简洁、有吸引力。' },
+  { key: 'prompt-code', icon: '🧩', label: '分析一段代码', description: '请帮我分析一段代码的功能与潜在问题，并给出优化建议，代码我稍后贴给你。' },
+  { key: 'prompt-plan', icon: '🚀', label: '制定学习计划', description: '我想系统学习 Spring AI 与 AI Agent 开发，请帮我制定一份为期四周的学习计划。' }
+]
+
+// 点击建议卡片：将完整提示词经既有 setSenderValue 链路回填输入框，聚焦后可直接编辑或发送
+const onPromptClick = (info) => {
+  const text = info?.data?.description
+  if (text) setSenderValue(text)
+}
 </script>
 
 <style scoped>
 .chat-view {
-  height: 100vh;
+  height: 100%;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -760,15 +799,15 @@ onMounted(async () => {
   overflow: hidden;
 }
 
+/* 顶部操作栏：白底工具条（品牌与导航由全局顶栏承载，此处仅保留会话操作） */
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 20px 60px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 12px 24px;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .toolbar-left {
@@ -778,9 +817,9 @@ onMounted(async () => {
 
 .page-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
-  color: white;
+  color: var(--text-1);
 }
 
 .toolbar-right {
@@ -793,14 +832,13 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 8px 16px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--accent-soft);
   border-radius: 8px;
-  backdrop-filter: blur(10px);
 }
 
 .mcp-label {
   font-size: 14px;
-  color: white;
+  color: var(--text-1);
   font-weight: 500;
 }
 
@@ -809,7 +847,7 @@ onMounted(async () => {
   display: flex;
   gap: 0;
   min-height: 0;
-  background: #f0f2f5;
+  background: var(--bg-base);
 }
 
 .chat-card {
@@ -836,12 +874,24 @@ onMounted(async () => {
   height: 100%;
 }
 
+/* 消息流：浅色底滚动容器，内容居中限宽 900px（与底部输入区同宽） */
 .messages-container {
   flex: 1;
   overflow-y: auto;
-  padding: 32px 40px;
-  background: #f5f7fa;
+  padding: 32px 24px;
+  background: var(--bg-base);
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.messages-inner {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .messages-container::-webkit-scrollbar {
@@ -853,18 +903,115 @@ onMounted(async () => {
 }
 
 .messages-container::-webkit-scrollbar-thumb {
-  background: #d0d0d0;
+  background: rgba(0, 0, 0, 0.16);
   border-radius: 4px;
 }
 
 .messages-container::-webkit-scrollbar-thumb:hover {
-  background: #b0b0b0;
+  background: rgba(0, 0, 0, 0.28);
 }
 
-.empty-icon {
-  font-size: 96px;
-  margin-bottom: 20px;
-  opacity: 0.4;
+/* 空态欢迎区：Welcome 渐变大标题 + Prompts 建议卡片，垂直居中 */
+.chat-welcome {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding: 24px 0 48px;
+}
+
+.welcome-hero {
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.welcome-logo {
+  width: 72px;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-glow);
+  border-radius: 20px;
+  margin-bottom: 4px;
+}
+
+.welcome-hero :deep(.ant-welcome-title) {
+  margin: 0;
+}
+
+.welcome-title {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.welcome-hero :deep(.ant-welcome-description) {
+  max-width: 560px;
+}
+
+.welcome-desc {
+  font-size: 15px;
+  color: var(--text-2);
+  line-height: 1.7;
+}
+
+/* 建议卡片（Prompts）：横向排布，白底圆角、hover 浮起 */
+.welcome-prompts {
+  width: 100%;
+}
+
+.welcome-prompts :deep(.ant-prompts-title) {
+  text-align: center;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.welcome-prompts :deep(.ant-prompts-list-wrap) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.welcome-prompts :deep(.ant-prompts-item) {
+  width: 216px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+}
+
+.welcome-prompts :deep(.ant-prompts-item:hover) {
+  transform: translateY(-3px);
+  border-color: var(--accent-glow);
+  box-shadow: var(--shadow-md);
+}
+
+.welcome-prompts :deep(.ant-prompts-icon) {
+  font-size: 20px;
+}
+
+.welcome-prompts :deep(.ant-prompts-label) {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.welcome-prompts :deep(.ant-prompts-desc) {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* 消息行：仅保留间距与入场动画，左右布局交由 Bubble 的 placement 控制 */
@@ -886,17 +1033,17 @@ onMounted(async () => {
 
 /* Bubble 头像槽位样式 */
 .chat-avatar {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-sm);
   font-size: 26px;
 }
 
 .chat-avatar-assistant {
-  background: #fff;
-  border: 2px solid #f0f0f0;
+  background: var(--panel);
+  border: 2px solid var(--border);
 }
 
 .chat-avatar-user {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
   border-color: transparent;
 }
 
@@ -921,23 +1068,29 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #999;
+  color: var(--text-3);
 }
 
 /* 消息时间戳（Bubble footer 槽位，间距由 Bubble 自带的 footer margin 提供） */
 .message-time {
   font-size: 14px;
-  color: #999;
+  color: var(--text-3);
   padding: 0 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
+/* 底部输入区：与消息流同一 900px 居中限宽，构成完整聊天应用 */
 .input-area {
   flex-shrink: 0;
-  padding: 20px 40px 24px;
-  background: white;
-  border-top: 1px solid #e8e8e8;
+  padding: 12px 24px 20px;
+  background: var(--bg-base);
+}
+
+.input-inner {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 /* Sender 输入卡片：保持原有输入观感 */
@@ -983,16 +1136,16 @@ onMounted(async () => {
   max-width: 220px;
   padding: 8px 12px;
   border-radius: 8px;
-  border: 1px solid #e8e8e8;
-  background: white;
-  color: #333;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-1);
   font-size: 13px;
   text-decoration: none;
 }
 
 .message-doc-chip:hover {
-  border-color: #667eea;
-  color: #667eea;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .doc-chip-name {
@@ -1019,7 +1172,7 @@ onMounted(async () => {
   height: 64px;
   object-fit: cover;
   border-radius: 6px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--border-strong);
 }
 .agent-list {
   max-height: 500px;
@@ -1029,25 +1182,25 @@ onMounted(async () => {
 
 .agent-card {
   padding: 16px;
-  border: 2px solid #e8e8e8;
+  border: 2px solid var(--border-strong);
   border-radius: 12px;
   cursor: pointer;
   transition: all 0.3s;
-  background: #fafafa;
+  background: var(--bg-base);
   height: 100%;
 }
 
 .agent-card:hover {
-  border-color: #667eea;
-  background: #f5f7ff;
+  border-color: var(--accent);
+  background: var(--accent-soft);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+  box-shadow: var(--shadow-md);
 }
 
 .agent-card.selected {
-  border-color: #667eea;
-  background: linear-gradient(135deg, #f5f7ff 0%, #e8ecff 100%);
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.25);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-glow);
 }
 
 .agent-header {
@@ -1072,12 +1225,12 @@ onMounted(async () => {
 .agent-name {
   font-size: 16px;
   font-weight: 600;
-  color: #333;
+  color: var(--text-1);
 }
 
 .agent-description {
   font-size: 13px;
-  color: #666;
+  color: var(--text-2);
   line-height: 1.5;
 }
 
@@ -1085,28 +1238,27 @@ onMounted(async () => {
   margin: 0 0 16px 0;
   font-size: 16px;
   font-weight: 600;
-  color: #333;
+  color: var(--text-1);
 }
 
 .config-section .ant-divider {
   margin: 24px 0;
 }
 
-/* 上下文面板样式 */
+/* 上下文面板样式（右侧侧板：白底浅色，保留原抽屉布局） */
 .context-panel {
   flex: 0 0 35%;
-  background: white;
-  border-radius: 0;
-  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.05);
+  background: var(--panel);
+  border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
 .context-header {
-  padding: 20px 24px;
-  border-bottom: 1px solid #e8e8e8;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1114,16 +1266,9 @@ onMounted(async () => {
 
 .context-header h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
-  color: white;
-}
-
-.context-header .ant-tag {
-  background: rgba(255, 255, 255, 0.2);
-  border: none;
-  color: white;
-  font-weight: 500;
+  color: var(--text-1);
 }
 
 .context-content {
@@ -1141,12 +1286,12 @@ onMounted(async () => {
 }
 
 .context-content::-webkit-scrollbar-thumb {
-  background: #d0d0d0;
+  background: rgba(0, 0, 0, 0.16);
   border-radius: 3px;
 }
 
 .context-content::-webkit-scrollbar-thumb:hover {
-  background: #b0b0b0;
+  background: rgba(0, 0, 0, 0.28);
 }
 
 .timeline-icon {
@@ -1156,14 +1301,14 @@ onMounted(async () => {
   height: 32px;
   line-height: 32px;
   text-align: center;
-  background: white;
+  background: var(--panel);
   border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
 }
 
 .context-message {
   padding: 12px 16px;
-  background: #f5f7fa;
+  background: var(--bg-base);
   border-radius: 8px;
   margin-top: -8px;
 }
@@ -1178,17 +1323,17 @@ onMounted(async () => {
 .context-role {
   font-weight: 600;
   font-size: 14px;
-  color: #333;
+  color: var(--text-1);
 }
 
 .context-time {
   font-size: 12px;
-  color: #999;
+  color: var(--text-3);
 }
 
 .context-message-content {
   font-size: 13px;
-  color: #666;
+  color: var(--text-2);
   line-height: 1.6;
   word-break: break-word;
   max-height: 150px;

@@ -1,23 +1,23 @@
 <template>
   <div class="agent-chat-view">
-    <!-- 顶部工具栏 -->
-    <div class="chat-toolbar">
-      <div class="toolbar-left">
+    <!-- 轻量顶部信息条：返回 / Agent 信息 / 会话操作（品牌展示由全局顶栏承担） -->
+    <div class="chat-topbar">
+      <div class="topbar-left">
         <a-button type="text" @click="backToHome" class="back-btn">
           <template #icon><ArrowLeftOutlined /></template>
-          返回主页
+          返回
         </a-button>
-        <a-divider type="vertical" style="border-color: rgba(255,255,255,0.3); height: 24px;" />
+        <a-divider type="vertical" class="topbar-divider" />
         <div class="agent-info" v-if="currentAgent">
           <span class="agent-avatar">{{ currentAgent.avatar }}</span>
           <div class="agent-details">
-            <h2 class="agent-name">{{ currentAgent.name }}</h2>
-            <p class="agent-desc">{{ currentAgent.description }}</p>
+            <span class="agent-name">{{ currentAgent.name }}</span>
+            <span class="agent-desc">{{ currentAgent.description }}</span>
           </div>
         </div>
       </div>
-      <div class="toolbar-right">
-        <a-button @click="showHistoryDrawer = true" style="margin-right: 12px">
+      <div class="topbar-right">
+        <a-button @click="showHistoryDrawer = true">
           <template #icon><HistoryOutlined /></template>
           历史记录
         </a-button>
@@ -28,9 +28,10 @@
       </div>
     </div>
 
-    <!-- 对话内容区 -->
+    <!-- 对话内容区：消息流居中限宽滚动列 + 底部固定 Sender（同一限宽） -->
     <div class="chat-content">
       <div class="messages-container" ref="messagesContainer">
+        <div class="messages-column">
         <!-- 欢迎区：空态时用 Welcome 组件展示 Agent 头像、欢迎语与能力标签 -->
         <Welcome
           v-if="messages.length === 0"
@@ -56,6 +57,16 @@
             </div>
           </template>
         </Welcome>
+
+        <!-- 空态建议卡片：官方 Prompts 组件，点击经 setSenderValue 链路回填输入框（纯 UI，不直接发送） -->
+        <Prompts
+          v-if="messages.length === 0"
+          class="welcome-prompts"
+          title="试试这样问"
+          wrap
+          :items="suggestionCards"
+          @item-click="applySuggestion"
+        />
 
         <!-- 消息列表 -->
         <div
@@ -133,6 +144,7 @@
           </div>
         </div>
 
+        </div>
       </div>
 
       <!-- 输入区：Sender 组件（Enter 发送 / Shift+Enter 换行，loading 时显示停止按钮）。
@@ -208,7 +220,7 @@
         <a-timeline-item
           v-for="(msg, index) in messages"
           :key="index"
-          :color="msg.role === 'user' ? '#667eea' : '#52c41a'"
+          :color="msg.role === 'user' ? 'blue' : 'green'"
         >
           <template #dot>
             <span class="timeline-icon">{{ msg.role === 'user' ? '👤' : currentAgent?.avatar || '🤖' }}</span>
@@ -266,9 +278,9 @@ import { chatApi, agentApi, attachmentApi } from '../api'
 import { useAttachmentUpload, MAX_ATTACHMENT_COUNT, UPLOAD_ACCEPT, IMAGE_FALLBACK } from '../composables/useAttachmentUpload'
 import { useChatStream } from '../composables/useChatStream'
 import MarkdownMessage from '../components/MarkdownMessage.vue'
-// ant-design-x 组件：Attachments 上传触发器 / Bubble 气泡 / Sender 输入框 / Think / ThoughtChain / Welcome
+// ant-design-x 组件：Attachments 上传触发器 / Bubble 气泡 / Sender 输入框 / Think / ThoughtChain / Welcome / Prompts 建议卡片
 // / FileCardList 附件卡片列表
-import { Attachments, Bubble, FileCardList, Sender, Think, ThoughtChain, Welcome } from 'ant-design-x-vue-next'
+import { Attachments, Bubble, FileCardList, Prompts, Sender, Think, ThoughtChain, Welcome } from 'ant-design-x-vue-next'
 
 const route = useRoute()
 const router = useRouter()
@@ -355,6 +367,19 @@ const setSenderValue = (text) => {
   if (!document.execCommand('insertText', false, text)) inputMessage.value = text
 }
 
+// 空态建议卡片（官方 Prompts 数据）：description 为点击后回填输入框的完整提示词
+const suggestionCards = [
+  { key: 'prompt-plan', icon: '💡', label: '梳理技术方案', description: '帮我梳理一份项目技术方案大纲，包含背景、架构选型与实施步骤。' },
+  { key: 'prompt-debug', icon: '🔍', label: '解释报错信息', description: '解释这段报错信息的原因与解决思路，并给出可操作的处理步骤。' },
+  { key: 'prompt-minutes', icon: '📝', label: '整理会议纪要', description: '把以下要点整理成一份结构清晰的会议纪要，包含议题、结论与待办。' },
+  { key: 'prompt-perf', icon: '🚀', label: '性能优化建议', description: '给出这段代码的性能优化建议，说明优化点、理由与预期收益。' }
+]
+// 点击建议卡片：将完整提示词经既有 setSenderValue 链路回填输入框，聚焦后可直接编辑或发送
+const applySuggestion = (info) => {
+  const text = info?.data?.description
+  if (text) setSenderValue(text)
+}
+
 // 提示词优化请求进行中标记：按钮 loading 防重复点击
 const optimizingPrompt = ref(false)
 
@@ -404,14 +429,14 @@ const renderThinking = () =>
 const msgAvatar = (msg) => () =>
   msg.role === 'user' ? '👤' : (currentAgent.value?.avatar || '🤖')
 
-// 用户气泡内容样式：紫渐变白字，贴近原手写视觉
+// 用户气泡内容样式：antd 蓝渐变白字，与浅色 X 主题一致
 const userBubbleStyles = {
   content: {
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+    background: 'linear-gradient(135deg, #1677ff 0%, #4096ff 100%)',
     color: '#ffffff',
     border: 'none',
     borderRadius: '20px 20px 4px 20px',
-    boxShadow: '0 4px 16px rgba(102, 126, 234, 0.25)',
+    boxShadow: '0 4px 16px rgba(22, 119, 255, 0.25)',
     padding: '16px 20px',
     fontSize: '15px',
     lineHeight: 1.7,
@@ -579,9 +604,9 @@ const newConversation = () => {
   message.success('已开启新对话')
 }
 
-// 返回主页
+// 返回 Agent 列表
 const backToHome = () => {
-  router.push('/')
+  router.push('/agents')
 }
 
 // 加载 Agent 信息
@@ -603,125 +628,127 @@ onMounted(async () => {
     await loadAgent(agentId)
   } else {
     message.warning('未指定 Agent')
-    router.push('/')
+    router.push('/agents')
   }
 })
 </script>
 
 <style scoped>
 .agent-chat-view {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(180deg, #f8f9fe 0%, #ffffff 100%);
+  background: var(--bg-base);
 }
 
-.chat-toolbar {
+/* 轻量顶部信息条：白底细底边，仅承担返回 / Agent 信息 / 会话操作 */
+.chat-topbar {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 60px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 0 0 24px 24px;
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.15);
-  position: relative;
-  z-index: 10;
+  gap: 12px;
+  padding: 10px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
 }
 
-.toolbar-left {
+.topbar-left {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .back-btn {
-  color: white;
-  font-size: 14px;
+  color: var(--text-2);
 }
 
 .back-btn:hover {
-  color: white;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.topbar-divider {
+  height: 20px;
+  border-color: var(--border-strong);
 }
 
 .agent-info {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .agent-avatar {
-  font-size: 40px;
-  line-height: 1;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  background: var(--accent-soft);
+  border-radius: 50%;
 }
 
 .agent-details {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .agent-name {
-  margin: 0;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
-  color: white;
-  line-height: 1.2;
+  color: var(--text-1);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agent-desc {
-  margin: 4px 0 0 0;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.8);
-  line-height: 1.2;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.4;
+  max-width: 480px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.toolbar-right {
+.topbar-right {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
+  gap: 12px;
 }
 
-.toolbar-right :deep(.ant-btn) {
-  background: rgba(255, 255, 255, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: white;
-  backdrop-filter: blur(10px);
-}
-
-.toolbar-right :deep(.ant-btn:hover) {
-  background: rgba(255, 255, 255, 0.3);
-  border-color: rgba(255, 255, 255, 0.4);
-  color: white;
-}
-
-.toolbar-right :deep(.ant-btn-primary) {
-  background: white;
-  border-color: white;
-  color: #667eea;
-}
-
-.toolbar-right :deep(.ant-btn-primary:hover) {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: rgba(255, 255, 255, 0.9);
-  color: #667eea;
-}
-
+/* 全屏三段式：消息流居中限宽滚动列 + 底部固定 Sender（同一限宽） */
 .chat-content {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  padding: 0 60px 32px;
+  padding: 0 16px 20px;
 }
 
 .messages-container {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 32px 0;
+  margin-bottom: 16px;
   background: transparent;
-  border-radius: 0;
-  margin-bottom: 20px;
-  box-shadow: none;
+}
+
+.messages-column {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 8px 8px;
 }
 
 .messages-container::-webkit-scrollbar {
@@ -741,27 +768,80 @@ onMounted(async () => {
   background: rgba(0, 0, 0, 0.25);
 }
 
-/* Welcome 欢迎区：整体下移贴近原空态位置 */
+/* 空态欢迎区：Agent 欢迎卡片（Welcome）+ 建议卡片 */
 .chat-welcome {
-  margin-top: 100px;
+  margin-top: 16vh;
 }
 
 .welcome-avatar {
   font-size: 96px;
   line-height: 1;
-  filter: drop-shadow(0 4px 16px rgba(102, 126, 234, 0.2));
+  filter: drop-shadow(0 4px 16px var(--accent-glow));
 }
 
 .agent-capabilities {
   display: flex;
   gap: 8px;
   justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* 空态建议卡片（官方 Prompts）：横向排布，白底圆角、hover 浮起 */
+.welcome-prompts {
+  width: 100%;
+  margin-top: 32px;
+}
+
+.welcome-prompts :deep(.ant-prompts-title) {
+  text-align: center;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.welcome-prompts :deep(.ant-prompts-list-wrap) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.welcome-prompts :deep(.ant-prompts-item) {
+  width: 216px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+}
+
+.welcome-prompts :deep(.ant-prompts-item:hover) {
+  transform: translateY(-3px);
+  border-color: var(--accent-glow);
+  box-shadow: var(--shadow-md);
+}
+
+.welcome-prompts :deep(.ant-prompts-icon) {
+  font-size: 20px;
+}
+
+.welcome-prompts :deep(.ant-prompts-label) {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.welcome-prompts :deep(.ant-prompts-desc) {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .message-item {
   display: flex;
-  margin-bottom: 32px;
-  padding: 0 40px;
+  margin-bottom: 28px;
   animation: fadeIn 0.4s ease;
 }
 
@@ -790,15 +870,22 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fff;
-  border: 2px solid #f0f0f0;
+  background: var(--panel);
+  border: 2px solid var(--border);
   border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-sm);
 }
 
+/* 用户头像：浅蓝底替换原紫渐变 */
 .message-item.user :deep(.ant-bubble-avatar) {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-color: transparent;
+  background: var(--accent-soft);
+  border-color: rgba(22, 119, 255, 0.25);
+}
+
+/* 用户气泡内容：script 内联样式常量（既有逻辑，不可改动）经 !important 覆盖为 antd 蓝 */
+.message-item.user :deep(.ant-bubble-content) {
+  background: var(--accent) !important;
+  box-shadow: var(--shadow-glow) !important;
 }
 
 .message-bubble {
@@ -825,23 +912,28 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #999;
+  color: var(--text-3);
 }
 
 /* 气泡 footer 时间戳 */
 .message-time {
   font-size: 13px;
-  color: #999;
+  color: var(--text-3);
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-/* Sender 外观：贴近原输入区卡片 */
+/* Sender 外观：底部固定、与消息流同限宽的白底输入卡片 */
 .chat-sender {
-  border-radius: 24px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
 }
 
 .upload-button {
@@ -877,7 +969,7 @@ onMounted(async () => {
   height: 56px;
   object-fit: cover;
   border-radius: 6px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--border-strong);
 }
 
 /* 消息气泡/历史抽屉中的文档附件 */
@@ -888,16 +980,16 @@ onMounted(async () => {
   max-width: 220px;
   padding: 8px 12px;
   border-radius: 8px;
-  border: 1px solid #e8e8e8;
-  background: white;
-  color: #333;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-1);
   font-size: 13px;
   text-decoration: none;
 }
 
 .message-doc-chip:hover {
-  border-color: #667eea;
-  color: #667eea;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .doc-chip-name {
@@ -919,14 +1011,14 @@ onMounted(async () => {
   height: 32px;
   line-height: 32px;
   text-align: center;
-  background: white;
+  background: var(--panel);
   border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
 }
 
 .history-message {
   padding: 12px 16px;
-  background: #f5f7fa;
+  background: var(--bg-base);
   border-radius: 8px;
 }
 
@@ -940,18 +1032,33 @@ onMounted(async () => {
 .history-role {
   font-weight: 600;
   font-size: 14px;
-  color: #333;
+  color: var(--text-1);
 }
 
 .history-time {
   font-size: 12px;
-  color: #999;
+  color: var(--text-3);
 }
 
 .history-content {
   font-size: 13px;
-  color: #666;
+  color: var(--text-2);
   line-height: 1.6;
   word-break: break-word;
+}
+
+@media (max-width: 768px) {
+  .chat-topbar {
+    padding: 8px 12px;
+  }
+  .agent-desc {
+    display: none;
+  }
+  .chat-content {
+    padding: 0 8px 12px;
+  }
+  .welcome-prompts :deep(.ant-prompts-item) {
+    width: 100%;
+  }
 }
 </style>

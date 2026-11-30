@@ -3,7 +3,7 @@
     <!-- 顶部工具栏 -->
     <div class="rag-toolbar">
       <div class="toolbar-left">
-        <h2 class="page-title">📚 RAG 知识库管理</h2>
+        <h2 class="page-title">📚 <span class="gradient-text">RAG 知识库管理</span></h2>
       </div>
       <div class="toolbar-right">
         <a-button type="primary" @click="showCreateModal = true">
@@ -72,7 +72,7 @@
               :custom-request="customUpload"
             >
               <p class="ant-upload-drag-icon">
-                <InboxOutlined style="font-size: 40px; color: #667eea" />
+                <InboxOutlined style="font-size: 40px; color: var(--accent)" />
               </p>
               <p class="ant-upload-text">点击或拖拽文件到此处上传</p>
               <p class="ant-upload-hint">支持 PDF、Word 文档</p>
@@ -448,7 +448,7 @@ onMounted(() => {
 
 <style scoped>
 .rag-view {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -459,9 +459,8 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 20px 60px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 0 0 24px 24px;
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.15);
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 10;
 }
@@ -473,9 +472,9 @@ onMounted(() => {
 
 .page-title {
   margin: 0;
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
-  color: white;
+  color: var(--text-1);
   letter-spacing: -0.4px;
 }
 
@@ -484,30 +483,18 @@ onMounted(() => {
   align-items: center;
 }
 
+/* 新建按钮：仅尺寸微调，外观由主题 token 驱动 */
 .toolbar-right :deep(.ant-btn-primary) {
-  height: 44px;
-  padding: 0 32px;
-  font-size: 15px;
+  height: 40px;
+  padding: 0 24px;
+  border-radius: 20px;
   font-weight: 600;
-  border-radius: 22px;
-  background: white;
-  color: #667eea;
-  border: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.toolbar-right :deep(.ant-btn-primary:hover) {
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-  transform: translateY(-1px);
-  color: #667eea;
-  background: white;
 }
 
 .rag-content {
   flex: 1;
   overflow: hidden;
-  background: linear-gradient(180deg, #f8f9fe 0%, #ffffff 100%);
+  background: var(--bg-base);
   padding: 24px 60px 32px;
 }
 
@@ -516,23 +503,23 @@ onMounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border-radius: 20px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
   overflow: hidden;
   transition: all 0.3s ease;
 }
 
 .sidebar-card:hover,
 .chat-card:hover {
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.12);
+  box-shadow: var(--shadow-md);
   transform: translateY(-2px);
 }
 
 .sidebar-card :deep(.ant-card-head),
 .chat-card :deep(.ant-card-head) {
-  background: #fafafa;
-  border-bottom: 1px solid #e8e8e8;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
   padding: 0 24px;
   min-height: 56px;
 }
@@ -556,7 +543,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #333;
+  color: var(--text-1);
   font-size: 16px;
   font-weight: 600;
   gap: 12px;
@@ -588,73 +575,55 @@ onMounted(() => {
   max-height: calc(100vh - 380px);
 }
 
-.kb-list::-webkit-scrollbar {
-  width: 8px;
-}
-
-.kb-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.kb-list::-webkit-scrollbar-thumb {
-  background: #d0d0d0;
-  border-radius: 4px;
-}
-
-.kb-list::-webkit-scrollbar-thumb:hover {
-  background: #b0b0b0;
-}
-
 .kb-list :deep(.ant-list-item) {
   padding: 18px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   margin-bottom: 12px;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  background: white;
+  border: 1px solid var(--border);
+  background: var(--bg-deep);
   position: relative;
   overflow: hidden;
 }
 
+/* 列表项左侧 hover 竖条：蓝色渐变 */
 .kb-list :deep(.ant-list-item::before) {
   content: '';
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
-  width: 4px;
-  background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+  width: 3px;
+  background: var(--accent-gradient);
   transform: scaleY(0);
   transition: transform 0.3s ease;
 }
 
 .kb-list :deep(.ant-list-item:hover) {
-  background: #f8f9fe;
-  border-color: rgba(102, 126, 234, 0.2);
+  background: var(--accent-soft);
+  border-color: rgba(22, 119, 255, 0.25);
   transform: translateX(4px);
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.12);
+  box-shadow: var(--shadow-sm);
 }
 
 .kb-list :deep(.ant-list-item:hover::before) {
   transform: scaleY(1);
 }
 
-.kb-item.active :deep(.ant-list-item) {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border-color: transparent;
-  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.3);
-  transform: translateX(0);
+/* 选中知识库：浅蓝底 + 蓝描边（.active 与 .ant-list-item 同元素） */
+.kb-list :deep(.ant-list-item.active) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
 }
 
-.kb-item.active :deep(.ant-list-item::before) {
-  transform: scaleY(0);
+.kb-list :deep(.ant-list-item.active)::before {
+  transform: scaleY(1);
 }
 
-.kb-item.active :deep(.ant-list-item-meta-title),
-.kb-item.active :deep(.ant-list-item-meta-description) {
-  color: white;
+.kb-list :deep(.ant-list-item.active) .ant-list-item-meta-title {
+  color: var(--accent);
 }
 
 .kb-name {
@@ -668,8 +637,8 @@ onMounted(() => {
 
 .upload-section {
   padding: 16px 20px 20px;
-  background: #fafafa;
-  border-top: 1px solid #e8e8e8;
+  background: var(--bg-base);
+  border-top: 1px solid var(--border);
   max-height: 240px;
   overflow-y: auto;
 }
@@ -678,22 +647,22 @@ onMounted(() => {
   margin-bottom: 12px;
   font-size: 15px;
   font-weight: 600;
-  color: #333;
+  color: var(--text-1);
 }
 
 .upload-section :deep(.ant-upload-drag) {
-  border-radius: 16px;
-  border: 2px dashed #d9d9d9;
-  background: white;
+  border-radius: var(--radius-md);
+  border: 2px dashed var(--border-strong);
+  background: var(--bg-deep);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 20px 12px;
 }
 
 .upload-section :deep(.ant-upload-drag:hover) {
-  border-color: #667eea;
-  background: #f8f9fe;
+  border-color: var(--accent);
+  background: var(--accent-soft);
   transform: scale(1.01);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1);
+  box-shadow: var(--shadow-sm);
 }
 
 .upload-section :deep(.ant-upload-text) {
@@ -714,23 +683,6 @@ onMounted(() => {
   padding: 32px 40px;
   background: transparent;
   min-height: 0;
-}
-
-.messages-container::-webkit-scrollbar {
-  width: 6px;
-}
-
-.messages-container::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.messages-container::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
-  border-radius: 3px;
-}
-
-.messages-container::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.25);
 }
 
 .empty-icon {
@@ -756,23 +708,23 @@ onMounted(() => {
   }
 }
 
-/* 助手气泡：白底 + 描边 + 阴影，保持原观感；靠近头像的左上角收小 */
+/* 助手气泡：白底 + 描边 + 浅阴影；靠近头像的左上角收小 */
 .chat-bubble--assistant :deep(.ant-bubble-content) {
-  background: white;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   padding: 16px 20px;
   border-radius: 4px 20px 20px 20px;
-  color: #1a1a1a;
+  color: var(--text-1);
   font-size: 15px;
   line-height: 1.7;
 }
 
-/* 用户气泡：紫渐变 + 白字，保持原观感；靠近头像的右上角收小 */
+/* 用户气泡：antd 蓝底白字；靠近头像的右上角收小 */
 .chat-bubble--user :deep(.ant-bubble-content) {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--accent);
   border: none;
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.25);
+  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.2);
   padding: 16px 20px;
   border-radius: 20px 4px 20px 20px;
   color: white;
@@ -787,14 +739,14 @@ onMounted(() => {
   width: 44px;
   height: 44px;
   font-size: 24px;
-  background: #fff;
-  border: 2px solid #f0f0f0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  background: var(--bg-deep);
+  border: 2px solid var(--border);
+  box-shadow: var(--shadow-sm);
   flex-shrink: 0;
 }
 
 .chat-avatar--user {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--accent);
   border-color: transparent;
 }
 
@@ -808,13 +760,13 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #999;
+  color: var(--text-3);
 }
 
 /* 气泡 footer：时间戳 */
 .bubble-time {
   font-size: 13px;
-  color: #999;
+  color: var(--text-3);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -824,19 +776,19 @@ onMounted(() => {
 .input-area {
   flex-shrink: 0;
   padding: 16px 24px 20px;
-  background: white;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  background: var(--bg-deep);
+  border-top: 1px solid var(--border);
 }
 
-/* Sender：圆角 + 聚焦紫色光圈，保持原观感 */
+/* Sender：圆角 + 聚焦蓝色光圈 */
 .message-sender {
   border-radius: 12px;
   transition: all 0.3s ease;
 }
 
 .message-sender:focus-within {
-  border-color: #667eea;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* 输入文字与原 textarea 观感一致 */
@@ -844,13 +796,6 @@ onMounted(() => {
 .message-sender :deep(.ant-sender-input textarea) {
   font-size: 15px;
   line-height: 1.6;
-}
-
-/* 发送/停止按钮：紫渐变主题 */
-.message-sender :deep(.ant-btn-primary:not(:disabled)) {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
 }
 
 </style>

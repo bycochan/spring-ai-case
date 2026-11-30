@@ -9,7 +9,11 @@ import WorkflowEditorView from '../views/WorkflowEditorView.vue'
 const routes = [
   {
     path: '/',
-    name: 'Home',
+    redirect: '/chat'
+  },
+  {
+    path: '/agents',
+    name: 'Agents',
     component: HomeView
   },
   {

@@ -3,7 +3,7 @@
     <!-- 顶部工具栏 -->
     <div class="mcp-toolbar">
       <div class="toolbar-left">
-        <h2 class="page-title">🔌 MCP 工具管理</h2>
+        <h2 class="page-title">🔌 <span class="gradient-text">MCP 工具管理</span></h2>
       </div>
       <div class="toolbar-right">
         <a-button @click="loadAllTools" style="margin-right: 12px">
@@ -346,7 +346,7 @@ onMounted(() => {
 
 <style scoped>
 .mcp-view {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -357,9 +357,8 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 20px 60px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 0 0 24px 24px;
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.15);
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 10;
 }
@@ -371,9 +370,9 @@ onMounted(() => {
 
 .page-title {
   margin: 0;
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 700;
-  color: white;
+  color: var(--text-1);
   letter-spacing: -0.4px;
 }
 
@@ -382,44 +381,16 @@ onMounted(() => {
   align-items: center;
 }
 
+/* 工具栏按钮：仅尺寸微调，外观由主题 token 驱动 */
 .toolbar-right :deep(.ant-btn) {
-  height: 44px;
-  padding: 0 24px;
-  font-size: 15px;
-  font-weight: 600;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: white;
-  backdrop-filter: blur(10px);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.toolbar-right :deep(.ant-btn:hover) {
-  background: rgba(255, 255, 255, 0.25);
-  border-color: rgba(255, 255, 255, 0.4);
-  color: white;
-  transform: translateY(-1px);
-}
-
-.toolbar-right :deep(.ant-btn-primary) {
-  background: white;
-  border: none;
-  color: #667eea;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
-
-.toolbar-right :deep(.ant-btn-primary:hover) {
-  background: white;
-  color: #667eea;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-  transform: translateY(-1px);
+  height: 40px;
+  border-radius: 20px;
 }
 
 .mcp-content {
   flex: 1;
   overflow: hidden;
-  background: linear-gradient(180deg, #f8f9fe 0%, #ffffff 100%);
+  background: var(--bg-base);
   padding: 24px 60px 32px;
 }
 
@@ -428,23 +399,23 @@ onMounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border-radius: 20px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
   overflow: hidden;
   transition: all 0.3s ease;
 }
 
 .server-card:hover,
 .tools-card:hover {
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.12);
+  box-shadow: var(--shadow-md);
   transform: translateY(-2px);
 }
 
 .server-card :deep(.ant-card-head),
 .tools-card :deep(.ant-card-head) {
-  background: #fafafa;
-  border-bottom: 1px solid #e8e8e8;
+  background: var(--bg-deep);
+  border-bottom: 1px solid var(--border);
   padding: 0 24px;
   min-height: 56px;
 }
@@ -465,7 +436,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #333;
+  color: var(--text-1);
   font-size: 16px;
   font-weight: 600;
   gap: 12px;
@@ -496,7 +467,7 @@ onMounted(() => {
 
 .server-url {
   font-size: 12px;
-  color: #999;
+  color: var(--text-3);
   margin-top: 4px;
 }
 
@@ -512,27 +483,27 @@ onMounted(() => {
 
 .tools-collapse :deep(.ant-collapse-item) {
   margin-bottom: 12px;
-  border: 1px solid #e8e8e8;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .tool-description {
-  color: #666;
+  color: var(--text-2);
   margin-bottom: 8px;
 }
 
 .tool-schema {
-  background: linear-gradient(135deg, #f8f9fe 0%, #f5f7fa 100%);
+  background: var(--bg-base);
   padding: 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
 }
 
 .tool-schema pre {
   margin: 8px 0 0 0;
   font-size: 13px;
-  color: #333;
+  color: var(--text-1);
 }
 
 .json-input {
@@ -546,9 +517,10 @@ onMounted(() => {
 
 .result-content {
   margin-top: 12px;
-  background: #f5f7fa;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
   padding: 16px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   max-height: 300px;
   overflow-y: auto;
   font-size: 13px;
